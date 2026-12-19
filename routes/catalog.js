@@ -6,7 +6,6 @@ const catalog = [
   'products',
   'categories',
   'units',
-  'partners',
   'users',
 ]
 const pending = {
@@ -20,7 +19,6 @@ async function removeOrArchive(table, row, remove) {
     products: { 'lines.product': id },
     locations: { $or: [{ location: id }, { target: id }] },
     warehouses: { $or: [{ warehouse: id }, { destination: id }] },
-    partners: { $or: [{ partner: id }, { carrier: id }] },
     users: { 'timeline.user': id },
   }
   const refs = {
@@ -156,12 +154,6 @@ async function change(table, id, body, user, remove) {
           409,
         )
     }
-    if (table === 'partners' && id && previous.type !== row.type)
-      check(
-        !(await db.orders.exists({ $or: [{ carrier: id }, { partner: id }] })),
-        'มีเอกสารอ้างอิง',
-        409,
-      )
   }
   if (
     table === 'users' &&

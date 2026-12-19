@@ -125,20 +125,6 @@ async function seed() {
         })
       }
     }
-    const partners = {
-      Carrier: [
-        'Flash Express',
-        'J&T Express',
-        'Thailand Post',
-        'DHL',
-        'รถบริษัท',
-      ],
-      Supplier: ['สยามเทค', 'นอร์ทไอที', 'สื่อสารไทย', 'พีซีพลัส', 'อันดามันเทค'],
-      Customer: ['สาขาสยาม', 'ศูนย์บริการภาคเหนือ'],
-    }
-    for (const [type, names] of Object.entries(partners))
-      for (const [i, name] of names.entries())
-        await add('partners', { code: type + '-' + (i + 1) }, { type, name })
     await db.counters.create({ _id: 'initial-data', value: 1 })
   })
   for (const table of ['users', 'warehouses', 'products', 'inventory'])

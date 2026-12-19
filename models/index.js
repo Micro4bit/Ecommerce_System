@@ -84,6 +84,9 @@ const definitions = {
     location: id,
     destination: id,
     target: id,
+    sourceName: { type: String, trim: true, maxlength: 160 },
+    carrierName: { type: String, trim: true, maxlength: 160 },
+    // References retained for orders created before free-text entry.
     partner: id,
     carrier: id,
     tracking: String,

@@ -135,6 +135,11 @@ api.get(['/dashboard', '/reports'], async (req, res) => {
     if (table === 'users' && req.user.role !== 'Admin') continue
     result[table] = await read(table, req.user, req.query.warehouse)
   }
+  // Only resolve names referenced by visible historical documents.
+  const legacyIds = result.orders.flatMap((o) => [o.partner, o.carrier]).filter(Boolean)
+  result.partners = legacyIds.length
+    ? await db.partners.find({ _id: { $in: legacyIds } }, 'name').lean()
+    : []
   result.destinations = await db.warehouses.find({ active: true }, 'code name')
   result.bins = await db.locations.find({ active: true }, 'code warehouse')
   result.managers = await db.users.find(

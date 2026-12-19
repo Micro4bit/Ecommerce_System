@@ -4,6 +4,11 @@ const conflict = (ok, message = 'สถานะรายการเปลี�
   check(ok, message, 409)
 const validQty = (n, min = 1) =>
   check(Number.isSafeInteger(n) && n >= min, 'จำนวนสินค้าไม่ถูกต้อง')
+function entryName(value) {
+  if (value == null) return ''
+  check(typeof value === 'string' && value.trim().length <= 160, 'ชื่อยาวเกิน 160 ตัวอักษร')
+  return value.trim()
+}
 async function place(id, warehouse) {
   const loc = await find('locations', id)
   check(loc.active && String(loc.warehouse) === warehouse, 'ตำแหน่งไม่ตรงกับคลัง')
@@ -87,24 +92,15 @@ async function create(type, b, user, number, key) {
     recipient: b.recipient,
     tracking: b.tracking,
   })
-  if (b.partner) {
-    const partner = await find('partners', b.partner)
-    check(
-      partner.active &&
-        partner.type === (type === 'receive' ? 'Supplier' : 'Customer'),
-      'ประเภทคู่ค้าไม่ถูกต้อง',
-    )
-    order.partner = partner._id
+  if (type === 'receive') {
+    order.sourceName = entryName(b.sourceName)
+    check(order.sourceName, 'ระบุชื่อผู้ฝากหรือแหล่งที่มา')
   }
-  if (b.carrier) {
-    const carrier = await find('partners', b.carrier)
-    check(carrier.active && carrier.type === 'Carrier', 'บริษัทขนส่งไม่ถูกต้อง')
-    order.carrier = carrier._id
-  }
-  if (type === 'receive') check(order.partner, 'กรุณาเลือกผู้จำหน่าย')
+  if (['receive', 'issue', 'transfer'].includes(type))
+    order.carrierName = entryName(b.carrierName)
   if (type === 'issue')
     check(
-      (order.partner || order.recipient?.trim()) && order.reason?.trim(),
+      order.recipient?.trim() && order.reason?.trim(),
       'กรุณาระบุผู้รับและเหตุผล',
     )
   if (type === 'transfer') {
@@ -238,13 +234,12 @@ async function transition(id, action, b, user, key) {
   } else if (action === 'dispatch') {
     conflict(transfer && o.status === 'APPROVED')
     if (o.method === 'external') {
-      if (b.carrier) {
-        const carrier = await find('partners', b.carrier)
-        check(carrier.active && carrier.type === 'Carrier')
-        o.carrier = carrier._id
+      if (b.carrierName !== undefined) {
+        o.carrierName = entryName(b.carrierName)
+        o.carrier = undefined
       }
       o.tracking = b.tracking || o.tracking
-      check(o.carrier && o.tracking?.trim(), 'ระบุบริษัทและเลขพัสดุ')
+      check((o.carrierName || o.carrier) && o.tracking?.trim(), 'ระบุบริษัทและเลขพัสดุ')
     }
     if (o.method === 'company') {
       o.driver = b.driver || o.driver

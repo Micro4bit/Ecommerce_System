@@ -8,19 +8,16 @@ const pages = {
   inventory: ['สินค้าคงคลัง', 'boxes'],
   products: ['สินค้า', 'box-seam'],
   orders: ['เอกสารและขนส่ง', 'truck'],
-  partners: ['คู่ค้า', 'people'],
   reports: ['รายงานและประวัติ', 'bar-chart'],
   settings: ['ตั้งค่า', 'gear'],
 }
 const labels = {
   ...Object.fromEntries(Object.entries(pages).map(([k, v]) => [k, v[0]])),
+  partners: 'คู่ค้าเดิม',
   locations: 'ตำแหน่งจัดเก็บ',
   categories: 'หมวดหมู่',
   units: 'หน่วยนับ',
   users: 'ผู้ใช้งาน',
-  Supplier: 'ผู้จำหน่าย',
-  Customer: 'ลูกค้า',
-  Carrier: 'บริษัทขนส่ง',
   receive: 'รับเข้า',
   issue: 'เบิกออก',
   transfer: 'โอนย้าย',
@@ -100,11 +97,11 @@ const names = {
   location: 'ตำแหน่ง',
   destination: 'คลังปลายทาง',
   target: 'ตำแหน่งปลายทาง',
-  partner: 'คู่ค้า',
+  sourceName: 'ผู้ฝาก / แหล่งที่มา',
   recipient: 'ผู้รับ',
   reference: 'เอกสารอ้างอิง',
   reason: 'เหตุผล',
-  carrier: 'บริษัทขนส่ง',
+  carrierName: 'บริษัทขนส่ง',
   tracking: 'เลขพัสดุ',
   method: 'วิธีขนส่ง',
   eta: 'คาดว่าจะถึง',
@@ -120,13 +117,11 @@ const configs = {
   products: 'sku name barcode category unit cost image description active',
   units: 'name active',
   categories: 'name active',
-  partners: 'type code name contact phone email address note active',
   users: 'student nickname name role warehouses active',
 }
 const tabs = {
   products: ['products', 'categories', 'units'],
   warehouses: ['warehouses', 'locations'],
-  partners: ['Supplier', 'Customer', 'Carrier'],
   orders: ['all', 'receive', 'issue', 'transfer', 'PENDING', 'awaiting'],
   reports: ['transactions', 'inventory', 'transfer', 'low', 'activitylogs'],
   settings: ['profile', 'users', 'roles', 'organization', 'general'],
@@ -353,6 +348,7 @@ async function refresh() {
 function render() {
   charts.forEach((chart) => chart.destroy())
   charts = []
+  content.classList.remove('overview')
   const [route, part] = location.hash.slice(1).split('/')
   page = Object.hasOwn(pages, route) ? route : 'dashboard'
   tab = tabs[page]?.includes(part) ? part : tabs[page]?.[0]
@@ -404,7 +400,7 @@ function render() {
     '<div id="view"></div>'
   const views = { dashboard, inventory, orders, reports, settings }
   if (views[page]) views[page]()
-  else catalog(page === 'partners' ? 'partners' : tab)
+  else catalog(tab)
 }
 window.onhashchange = () => {
   filters = {}
@@ -505,7 +501,6 @@ function edit(tableName, id) {
     category: list('categories'),
     warehouses: list('warehouses'),
     role: choices(['Admin', 'Manager', 'Staff']),
-    type: choices(tabs.partners),
     active: [
       ['true', 'ใช้งาน'],
       ['false', 'ปิดใช้งาน'],
@@ -555,7 +550,6 @@ function edit(tableName, id) {
 function catalog(key) {
   const rows = data[key].filter(
     (r) =>
-      (key !== 'partners' || r.type === tab) &&
       (key !== 'locations' || inside(r)) &&
       (!filters.active || String(r.active) === filters.active) &&
       matches(r.code, r.name, r.sku, r.barcode, r.student, r.province),
@@ -578,7 +572,6 @@ function catalog(key) {
     locations: ['warehouse', 'code', 'zone', 'rack', 'shelf', 'bin'],
     products: ['sku', 'name', 'category', 'unit', 'cost'],
     users: ['student', 'name', 'role'],
-    partners: ['code', 'name', 'contact', 'phone'],
   }[key] || ['name']
   const refs = {
     warehouse: 'warehouses',
@@ -674,35 +667,28 @@ function detail(key, id, section = 'info') {
         [r.warehouse, r.destination].includes(id),
       ),
     )
-  if (key === 'products' || key === 'partners') {
-    html += orderTable(
-      data.orders.filter((o) =>
-        key === 'products'
-          ? o.lines.some((l) => l.product === id)
-          : [o.partner, o.carrier].includes(id),
-      ),
-    )
-    if (key === 'products')
-      html += movements(data.transactions.filter((t) => t.product === id))
+  if (key === 'products') {
+    html += orderTable(data.orders.filter((o) => o.lines.some((l) => l.product === id)))
+    html += movements(data.transactions.filter((t) => t.product === id))
   }
   modal(row.name || row.code, html)
 }
 function stockRows() {
+  const products = new Map(data.products.map(p => [p._id, p]))
+  const key = (row) => row.warehouse + ':' + row.product
+  const minimums = new Map(data.minimums.map(r => [key(r), r.minimum]))
+  const available = (r) => r.onHand - r.reserved - r.damaged
+  const totals = new Map()
+  for (const row of data.inventory)
+    totals.set(key(row), (totals.get(key(row)) || 0) + available(row))
   return data.inventory.map((row) => {
-    const product = get('products', row.product)
-    const minimum =
-      data.minimums.find(
-        (m) => m.warehouse === row.warehouse && m.product === row.product,
-      )?.minimum || 0
-    const available = row.onHand - row.reserved - row.damaged
-    const total = data.inventory
-      .filter((r) => r.product === row.product && r.warehouse === row.warehouse)
-      .reduce((s, r) => s + r.onHand - r.reserved - r.damaged, 0)
+    const minimum = minimums.get(key(row)) || 0
+    const total = totals.get(key(row))
     return {
       ...row,
-      p: product,
+      p: products.get(row.product),
       minimum,
-      available,
+      available: available(row),
       state: total === 0 ? 'หมด' : total <= minimum ? 'ใกล้หมด' : 'ปกติ',
     }
   })
@@ -790,13 +776,26 @@ function lineForm(type, product) {
     '</div>'
   )
 }
-const partnerList = (type) =>
-  list('partners').filter(([id]) => get('partners', id).type === type)
+const carrierName = (o) => o?.carrierName || (o?.carrier ? text('partners', o.carrier) : '')
+function endpoints(o) {
+  if (!o) return ['—', '—']
+  const wh = text('destinations', o.warehouse)
+  const legacy = o.partner ? text('partners', o.partner) : ''
+  if (o.type === 'receive') return [o.sourceName || legacy || '—', wh]
+  if (o.type === 'issue') return [wh, o.recipient || legacy || '—']
+  return [wh, text('destinations', o.destination)]
+}
+function carrierField(value = '', required = false) {
+  return field('carrierName', value, null, required)
+    .replace('type="text"', 'type="text" maxlength="160" list="shipping-names"') +
+    '<datalist id="shipping-names"><option value="Flash Express"><option value="J&amp;T Express"><option value="ไปรษณีย์ไทย"><option value="DHL"></datalist>'
+}
 function stock(type, id) {
   const row = get('inventory', id)
   const wh = row?.warehouse || scope || list('warehouses')[0]?.[0]
   let html =
-    field('warehouse', wh, list('warehouses'), true) +
+    field('warehouse', wh, list('warehouses'), true, 'text',
+      type === 'receive' ? 'คลังที่รับเข้า' : type === 'transfer' ? 'คลังต้นทาง' : 'คลัง') +
     field('location', '', [], true)
   if (type === 'transfer')
     html +=
@@ -812,20 +811,14 @@ function stock(type, id) {
       field('vehicle') +
       field('driver') +
       field('phone')
-  if (type === 'receive')
-    html += field(
-      'partner',
-      '',
-      partnerList('Supplier'),
-      true,
-      'text',
-      'ผู้จำหน่าย',
-    )
-  if (type === 'issue')
-    html += field('partner', '', partnerList('Customer')) + field('recipient')
+  if (type === 'receive') {
+    html = '<div class="col-12">รับของจากคลังในระบบ? <a href="#orders/awaiting" data-action="awaiting">เปิดใบโอนรอรับ</a></div>' +
+      field('sourceName', '', null, true).replace('type="text"', 'type="text" maxlength="160" placeholder="ชื่อผู้ฝาก ร้านค้า หรือคลังภายนอก"') + html
+  }
+  if (type === 'issue') html += field('recipient', '', null, true)
   if (['transfer', 'receive', 'issue'].includes(type))
     html +=
-      field('carrier', '', partnerList('Carrier')) +
+      carrierField() +
       field('tracking') +
       field('reference')
   if (type === 'adjust')
@@ -915,7 +908,7 @@ function updateBalance(type) {
 }
 function orderTable(rows) {
   return table(
-    'เลขเอกสาร|ประเภท|ต้นทาง / คลัง|ปลายทาง|สถานะ|รายการ|คู่ค้า|ขนส่ง|เลขพัสดุ|ผู้สร้าง|ผู้ส่ง|ผู้รับ|วันที่',
+    'เลขเอกสาร|ประเภท|ต้นทาง / ผู้ฝาก|ปลายทาง / ผู้รับ|สถานะ|รายการ|ขนส่ง|เลขพัสดุ|ผู้สร้าง|ผู้ส่ง|ผู้รับ|วันที่',
     rows.map((o) => {
       const people = (action) =>
         esc(
@@ -927,12 +920,10 @@ function orderTable(rows) {
       return [
         button('order:' + o._id, o.number),
         labels[o.type],
-        show('destinations', o.warehouse),
-        show('destinations', o.destination),
+        ...endpoints(o).map(esc),
         tag(o.status),
         o.lines.length,
-        show('partners', o.partner),
-        show('partners', o.carrier),
+        esc(carrierName(o) || '—'),
         esc(o.tracking),
         esc(o.timeline[0].name),
         people('dispatch'),
@@ -947,7 +938,7 @@ function orders() {
     (o) =>
       inside(o) &&
       inDate(o) &&
-      matches(o.number, o.tracking) &&
+      matches(o.number, o.tracking, carrierName(o), ...endpoints(o)) &&
       (!filters.status || filters.status === o.status) &&
       (tab === 'all' ||
         tab === o.type ||
@@ -989,13 +980,13 @@ function order(id) {
   )
     controls.push('cancel')
   const details = [
-    ['คลัง', text('destinations', o.warehouse)],
+    [o.type === 'receive' ? 'คลังที่รับเข้า' : 'คลังต้นทาง', text('destinations', o.warehouse)],
     ['ตำแหน่ง', text('bins', o.location)],
     ['ปลายทาง', text('destinations', o.destination)],
     ['ตำแหน่งปลายทาง', text('bins', o.target)],
-    ['คู่ค้า', text('partners', o.partner)],
+    [o.type === 'receive' ? 'ผู้ฝาก / แหล่งที่มา' : 'ลูกค้า', o.sourceName || text('partners', o.partner)],
     ['วิธีขนส่ง', labels[o.method]],
-    ['บริษัทขนส่ง', text('partners', o.carrier)],
+    ['บริษัทขนส่ง', carrierName(o)],
     ['ปรับยอด', labels[o.adjustment]],
     ...[
       'tracking',
@@ -1087,7 +1078,7 @@ function transition(id, action) {
       .join('')
   if (action === 'dispatch' && o.method === 'external')
     html =
-      field('carrier', o.carrier, partnerList('Carrier'), true) +
+      carrierField(carrierName(o), true) +
       field('tracking', o.tracking, null, true)
   if (action === 'dispatch' && o.method === 'company')
     html =
@@ -1125,14 +1116,13 @@ function movements(rows) {
         labels[r.type],
         show('products', r.product),
         show('warehouses', r.warehouse),
-        show('destinations', o?.warehouse),
-        show('destinations', o?.destination),
+        ...endpoints(o).map(esc),
         r.before,
         r.change,
         r.after,
         r.reservedChange || 0,
         r.damagedChange || 0,
-        show('partners', o?.carrier),
+        esc(carrierName(o) || '—'),
         esc(o?.tracking),
         esc(r.name),
         date(r.createdAt),
@@ -1236,187 +1226,89 @@ function csv() {
 }
 function dashboard() {
   const selected = get('warehouses', scope)
-  if (selected) {
-    content.querySelector('h1').textContent =
-      'ภาพรวม · ' + selected.code + ' ' + selected.name
-  }
   const rows = stockRows().filter(inside)
-  const warehouses = selected ? [selected] : data.warehouses.filter((w) => w.active)
-  const categories = data.categories.filter(
-    (category) => !selected || rows.some((row) => row.p.category === category._id),
-  )
-  const unique = [
-    ...new Map(rows.map((r) => [r.product + r.warehouse, r])).values(),
-  ]
-  const low = unique.filter((r) => r.state === 'ใกล้หมด')
-  const empty = unique.filter((r) => r.state === 'หมด')
-  const transit = data.orders.filter((o) => inside(o) && pending(o))
-  const total = (items) => items.reduce((s, r) => s + r.onHand * r.p.cost, 0)
-  const metrics = [
-    selected
-      ? ['ตำแหน่งจัดเก็บ', data.locations.filter((l) => l.active && inside(l)).length, 'geo-alt']
-      : ['คลังสินค้า', warehouses.length, 'buildings'],
-    ['SKU ในคลัง', new Set(rows.map((r) => r.product)).size, 'box'],
-    ['มูลค่าสต็อก', '฿' + money(total(rows)), 'wallet2'],
-    ['ใกล้หมด', low.length, 'exclamation-circle'],
-    ['สินค้าหมด', empty.length, 'slash-circle'],
-    ['กำลังขนส่ง', transit.length, 'truck'],
-  ]
-  const cards = metrics
-    .map(
-      ([label, value, icon]) =>
-        '<div class="col-6 col-md-4 col-xxl-2"><div class="panel metric h-100"><i class="bi bi-' +
-        icon +
-        '"></i><small>' +
-        label +
-        '</small><b>' +
-        value +
-        '</b></div></div>',
-    )
-    .join('')
-  const graph = (id, title) =>
-    '<div class="col-xl-4"><div class="panel h-100"><h3>' +
-    title +
-    '</h3><div class="chart"><canvas id="' +
-    id +
-    '"></canvas></div></div></div>'
-  const tx = data.transactions.filter((r) => inside(r) && inDate(r))
-  $('#view').innerHTML =
-    toolbar(quick() + (manager() ? button('edit:products', '+ เพิ่มสินค้า') : '')) +
-    '<div class="row g-3 mb-4">' +
-    cards +
-    '</div>' +
-    toolbar(
-      button('range:1', 'วันนี้') +
-        button('range:7', '7 วัน') +
-        button('range:30', '30 วัน') +
-        dates() +
-        button('range:0', 'ทุกช่วงเวลา'),
-    ) +
-    '<div class="row g-3 mb-3">' +
-    graph('flow', 'รับเข้าและเบิกออก · จำนวนรายการ') +
-    graph('values', selected ? 'มูลค่าสต็อก · บาท' : 'มูลค่าตามคลัง · บาท') +
-    graph('shares', 'มูลค่าตามหมวดหมู่') +
-    '</div>' +
-    panel(
-      'ความเคลื่อนไหวล่าสุด',
-      table(
-        'วันเวลา|ประเภท|สินค้า|คลัง|เปลี่ยนแปลง|ผู้ดำเนินการ',
-        tx
-          .slice(0, 5)
-          .map((r) => [
-            date(r.createdAt),
-            tag(r.type),
-            show('products', r.product),
-            show('warehouses', r.warehouse),
-            r.change + ' ' + show('units', get('products', r.product).unit),
-            esc(r.name),
-          ]),
-      ),
-    ) +
-    panel(
-      'รอยืนยันรับสินค้า',
-      orderTable(transit.filter(awaitingReceipt)),
-    ) +
-    panel(
-      'ใกล้หมดและหมดสต็อก',
-      table(
-        'สินค้า|คลัง|พร้อมใช้|ขั้นต่ำ',
-        [...low, ...empty].map((r) => [
-          esc(r.p.name),
-          show('warehouses', r.warehouse),
-          rows
-            .filter(
-              (x) => x.product === r.product && x.warehouse === r.warehouse,
-            )
-            .reduce((s, x) => s + x.available, 0),
-          r.minimum,
-        ]),
-      ),
-    )
-  const colors = ['#533afd', '#73a5f3', '#97d7c4', '#ffbe7b', '#b9afff']
-  function chart(id, type, labels, datasets) {
-    charts.push(
-      new Chart($('#' + id), {
-        type,
-        data: { labels, datasets },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: false,
-          plugins: {
-            legend: {
-              display: id !== 'values',
-              position: 'bottom',
-              labels: { boxWidth: 10, font: { family: 'Noto Sans Thai' } },
-            },
-          },
-        },
-      }),
-    )
+  const unique = [...new Map(rows.map((r) => [r.product + r.warehouse, r])).values()]
+  const attention = unique.filter((r) => r.state !== 'ปกติ')
+    .sort((a, b) => Number(b.state === 'หมด') - Number(a.state === 'หมด'))
+  const waiting = data.orders.filter(awaitingReceipt)
+  const total = rows.reduce((sum, r) => sum + r.onHand * r.p.cost, 0)
+  const tx = data.transactions.filter(inside)
+  const period = Number(filters.period) || 7
+  const series = new Map()
+  const now = Date.now()
+  for (let i = period - 1; i >= 0; i--)
+    series.set(day(now - i * 86400000), [0, 0])
+  for (const t of tx) {
+    const counts = series.get(day(t.createdAt))
+    if (!counts) continue
+    if (['receive', 'arrival'].includes(t.type)) counts[0]++
+    if (['issue', 'dispatch'].includes(t.type)) counts[1]++
   }
-  const datesUsed = [
-    ...new Set(
-      tx
-        .filter((t) =>
-          ['receive', 'issue', 'dispatch', 'arrival'].includes(t.type),
-        )
-        .map((t) => day(t.createdAt)),
-    ),
-  ].sort()
-  if (datesUsed.length)
-    chart(
-      'flow',
-      'bar',
-      datesUsed,
-      [
-        ['receive', 'arrival'],
-        ['issue', 'dispatch'],
-      ].map((types, i) => ({
-        label: i ? 'ออก' : 'เข้า',
-        backgroundColor: colors[i],
-        data: datesUsed.map(
-          (d) =>
-            tx.filter((t) => types.includes(t.type) && day(t.createdAt) === d)
-              .length,
-        ),
-      })),
-    )
-  else
-    $('#flow').parentElement.innerHTML =
-      '<p class="muted text-center py-5">ยังไม่มีรายการรับเข้าหรือเบิกออกในช่วงนี้</p>'
-  chart(
-    'values',
-    'bar',
-    warehouses.map((w) => w.name),
-    [
-      {
-        backgroundColor: colors[0],
-        borderRadius: 4,
-        data: warehouses.map((w) =>
-          total(rows.filter((r) => r.warehouse === w._id)),
-        ),
-      },
-    ],
-  )
-  if (!categories.length) {
-    $('#shares').parentElement.innerHTML =
-      '<p class="muted text-center py-5">ยังไม่มีสินค้าในคลังนี้</p>'
+  const title = content.querySelector('h1')
+  title.textContent = selected ? selected.name : 'ภาพรวมคลังสินค้า'
+  title.parentNode.classList.add('overview')
+  const work = waiting.slice(0, 4).map((o) =>
+    '<button type="button" class="receipt" data-action="order:' + esc(o._id) + '">' +
+    '<span><b>' + endpoints(o).map(esc).join(' → ') + '</b><small>' +
+    [o.number, carrierName(o) || labels[o.method], o.tracking].filter(Boolean).map(esc).join(' · ') +
+    '</small></span><i class="bi bi-chevron-right"></i></button>').join('')
+  const alerts = attention.slice(0, 4).map((r) =>
+    '<li><span>' + esc(r.p.name) + (scope ? '' : '<small>' + show('warehouses', r.warehouse) + '</small>') +
+    '</span><strong class="' + (r.state === 'หมด' ? 'out' : 'low') + '">' + r.state + '</strong></li>').join('')
+  const recent = tx.slice(0, 7).map((r) => {
+    const o = get('orders', r.order)
+    const change = r.change > 0 ? '+' + r.change : String(r.change)
+    const place = o && ['issue', 'transfer', 'receive'].includes(o.type)
+      ? endpoints(o).map(esc).join(' → ') : show('warehouses', r.warehouse)
+    return [
+      o ? '<button class="open-order" data-action="order:' + esc(o._id) + '">' + esc(o.number) + '</button>' : '—',
+      show('products', r.product), esc(labels[r.type] || r.type), place,
+      '<b class="' + (r.change > 0 ? 'gain' : '') + '">' + change + '</b> ' + show('units', get('products', r.product)?.unit),
+      esc(r.name), date(r.createdAt),
+    ]
+  })
+  $('#view').innerHTML =
+    '<div class="desk-actions">' + button('stock:receive', '+ รับเข้า', true) +
+    button('stock:issue', 'เบิกออก') + button('stock:transfer', 'โอนย้าย') + '</div>' +
+    '<dl class="summary-line">' + [
+      ['มูลค่าตามราคาทุนปัจจุบัน', '฿' + money(total)],
+      ['สินค้าในคลัง (SKU)', new Set(rows.map((r) => r.product)).size],
+      ['ใกล้หมด / หมด', attention.filter(r => r.state === 'ใกล้หมด').length + ' / ' + attention.filter(r => r.state === 'หมด').length],
+      ['กำลังขนส่ง', data.orders.filter((o) => inside(o) && pending(o)).length],
+    ].map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + value + '</dd></div>').join('') +
+    '</dl><div class="desk-layout"><section><div class="desk-title"><h2>รับเข้าและเบิกออก</h2>' +
+    '<select class="form-select form-select-sm" data-filter="period" aria-label="ช่วงเวลาของกราฟ">' +
+    options([[7, '7 วันล่าสุด'], [30, '30 วันล่าสุด'], [90, '90 วันล่าสุด']], period) + '</select></div>' +
+    '<small>จำนวนรายการต่อวัน รวมการโอนย้าย</small><div class="chart"><canvas id="flow"></canvas></div></section>' +
+    '<aside><div class="desk-title"><h2>รอยืนยันรับ (' + waiting.length + ')</h2><a href="#orders/awaiting">ดูทั้งหมด</a></div>' +
+    (work || '<p class="muted py-3">ไม่มีใบโอนรอรับ</p>') +
+    '<div class="desk-title mt-4"><h2>ต้องเติมสต็อก</h2><a href="#reports/low">ดูทั้งหมด</a></div>' +
+    (alerts ? '<ul>' + alerts + '</ul>' : '<p class="muted py-3">ไม่มีสินค้าใกล้หมดหรือหมด</p>') +
+    '</aside></div><section class="recent"><div class="desk-title"><h2>ความเคลื่อนไหวล่าสุด</h2>' +
+    '<a href="#reports/transactions">ดูประวัติทั้งหมด</a></div>' +
+    table('เอกสาร|สินค้า|ประเภท|ต้นทาง → ปลายทาง|เปลี่ยนแปลง|ผู้ดำเนินการ|วันเวลา', recent) + '</section>'
+  if (![...series.values()].some(([incoming, outgoing]) => incoming || outgoing)) {
+    $('#flow').parentElement.innerHTML = '<p class="muted text-center py-5">ไม่มีรายการรับเข้าหรือเบิกออกในช่วงนี้</p>'
     return
   }
-  chart(
-    'shares',
-    'doughnut',
-    categories.map((c) => c.name),
-    [
-      {
-        backgroundColor: colors,
-        data: categories.map((c) =>
-          total(rows.filter((r) => r.p.category === c._id)),
-        ),
+  charts.push(new Chart($('#flow'), {
+    type: 'bar',
+    data: {
+      labels: [...series.keys()].map(d => d.slice(5).split('-').reverse().join('/')),
+      datasets: ['รับเข้า', 'เบิกออก'].map((label, index) => ({
+        label, data: [...series.values()].map(pair => pair[index]),
+        backgroundColor: index ? '#18a696' : '#533afd', borderRadius: 4, maxBarThickness: 25,
+      })),
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { family: 'Noto Sans Thai' } } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxRotation: 0, maxTicksLimit: 8 } },
+        y: { beginAtZero: true, suggestedMax: 3, ticks: { precision: 0 }, border: { display: false }, grid: { color: '#edf0f6' } },
       },
-    ],
-  )
+    },
+  }))
 }
 function profilePanel() {
   const warehouses = data.warehouses
@@ -1461,7 +1353,7 @@ function settings() {
       'สิทธิ์การใช้งาน',
       table('บทบาท|ขอบเขต', [
         ['Admin', 'ทุกคลังและบัญชีผู้ใช้'],
-        ['Manager', 'ดูแลคลังที่ได้รับมอบหมาย จัดการสินค้า คู่ค้า และอนุมัติ'],
+        ['Manager', 'ดูแลคลังที่ได้รับมอบหมาย จัดการสินค้าและอนุมัติ'],
         ['Staff', 'รับเข้า เบิกออก โอนย้าย ยืนยันรับ และตรวจนับในคลังที่ดูแล'],
       ]),
     ),
@@ -1490,17 +1382,9 @@ document.addEventListener('change', (event) => {
 async function runAction(value, control) {
   const [action, a, b, c] = value.split(':')
   try {
+    if (action === 'awaiting') dialog.hide()
     if (action === 'tab') location.hash = page + '/' + a
     if (action === 'logout') $('#logout').click()
-    if (action === 'range') {
-      filters = Number(a)
-        ? {
-            from: day(Date.now() - (Number(a) - 1) * 86400000),
-            to: day(Date.now()),
-          }
-        : {}
-      render()
-    }
     if (action === 'edit') edit(a, b)
     if (action === 'detail') detail(a, b, c)
     if (
