@@ -1,0 +1,1558 @@
+const $ = (selector) => document.querySelector(selector)
+const content = $('#content')
+const dialog = new bootstrap.Modal('#dialog')
+const editor = $('#editor')
+const pages = {
+  dashboard: ['ภาพรวม', 'grid'],
+  warehouses: ['คลังสินค้า', 'buildings'],
+  inventory: ['สินค้าคงคลัง', 'boxes'],
+  products: ['สินค้า', 'box-seam'],
+  orders: ['เอกสารและขนส่ง', 'truck'],
+  partners: ['คู่ค้า', 'people'],
+  reports: ['รายงานและประวัติ', 'bar-chart'],
+  settings: ['ตั้งค่า', 'gear'],
+}
+const labels = {
+  ...Object.fromEntries(Object.entries(pages).map(([k, v]) => [k, v[0]])),
+  locations: 'ตำแหน่งจัดเก็บ',
+  categories: 'หมวดหมู่',
+  units: 'หน่วยนับ',
+  users: 'ผู้ใช้งาน',
+  Supplier: 'ผู้จำหน่าย',
+  Customer: 'ลูกค้า',
+  Carrier: 'บริษัทขนส่ง',
+  receive: 'รับเข้า',
+  issue: 'เบิกออก',
+  transfer: 'โอนย้าย',
+  adjust: 'ปรับยอด',
+  count: 'ตรวจนับ',
+  approve: 'อนุมัติ',
+  dispatch: 'จัดส่ง',
+  submit: 'ส่งอนุมัติ',
+  cancel: 'ยกเลิก',
+  arrival: 'รับปลายทาง',
+  reserve: 'จอง',
+  damage: 'แยกชำรุด',
+  dispose: 'นำของชำรุดออก',
+  lost: 'สูญหาย',
+  expired: 'หมดอายุ',
+  extra: 'พบเกิน',
+  seed: 'ยอดตั้งต้น',
+  create: 'สร้าง',
+  update: 'แก้ไข',
+  delete: 'ลบ',
+  archive: 'ปิดใช้งาน',
+  login: 'เข้าสู่ระบบ',
+  logout: 'ออกจากระบบ',
+  DRAFT: 'ฉบับร่าง',
+  PENDING: 'รออนุมัติ',
+  APPROVED: 'อนุมัติแล้ว',
+  IN_TRANSIT: 'กำลังขนส่ง',
+  PARTIALLY_RECEIVED: 'รับบางส่วน',
+  RECEIVED: 'รับแล้ว',
+  COMPLETED: 'เสร็จสิ้น',
+  CANCELLED: 'ยกเลิกแล้ว',
+  external: 'บริษัทขนส่งภายนอก',
+  company: 'รถบริษัท',
+  pickup: 'รับด้วยตนเอง',
+  all: 'ทั้งหมด',
+  awaiting: 'รอรับ',
+  transactions: 'ความเคลื่อนไหว',
+  low: 'ใกล้หมด',
+  activitylogs: 'ประวัติการใช้งาน',
+  profile: 'บัญชีของฉัน',
+  roles: 'สิทธิ์การใช้งาน',
+  organization: 'องค์กร',
+  general: 'ทั่วไป',
+  minimums: 'จำนวนขั้นต่ำ',
+}
+const names = {
+  code: 'รหัส',
+  name: 'ชื่อ',
+  address: 'ที่อยู่',
+  province: 'จังหวัด',
+  postal: 'รหัสไปรษณีย์',
+  phone: 'เบอร์โทร',
+  manager: 'ผู้ดูแล',
+  capacity: 'ความจุ',
+  unit: 'หน่วยนับ',
+  warehouse: 'คลัง',
+  zone: 'โซน',
+  rack: 'แถว',
+  shelf: 'ชั้น',
+  bin: 'ช่อง',
+  sku: 'SKU',
+  barcode: 'บาร์โค้ด',
+  category: 'หมวดหมู่',
+  cost: 'ต้นทุนต่อหน่วย',
+  image: 'พาธรูปภาพ',
+  description: 'รายละเอียด',
+  contact: 'ผู้ติดต่อ',
+  email: 'อีเมล',
+  note: 'หมายเหตุ',
+  active: 'สถานะ',
+  nickname: 'ชื่อเล่น',
+  student: 'รหัสนักศึกษา',
+  role: 'บทบาท',
+  warehouses: 'คลังที่รับผิดชอบ',
+  type: 'ประเภท',
+  product: 'สินค้า',
+  location: 'ตำแหน่ง',
+  destination: 'คลังปลายทาง',
+  target: 'ตำแหน่งปลายทาง',
+  partner: 'คู่ค้า',
+  recipient: 'ผู้รับ',
+  reference: 'เอกสารอ้างอิง',
+  reason: 'เหตุผล',
+  carrier: 'บริษัทขนส่ง',
+  tracking: 'เลขพัสดุ',
+  method: 'วิธีขนส่ง',
+  eta: 'คาดว่าจะถึง',
+  driver: 'คนขับ',
+  vehicle: 'ทะเบียนรถ',
+  adjustment: 'ประเภทการปรับ',
+  minimum: 'ขั้นต่ำ',
+}
+const configs = {
+  warehouses:
+    'code name address province postal phone manager capacity unit active',
+  locations: 'warehouse code zone rack shelf bin active',
+  products: 'sku name barcode category unit cost image description active',
+  units: 'name active',
+  categories: 'name active',
+  partners: 'type code name contact phone email address note active',
+  users: 'student nickname name role warehouses active',
+}
+const tabs = {
+  products: ['products', 'categories', 'units'],
+  warehouses: ['warehouses', 'locations'],
+  partners: ['Supplier', 'Customer', 'Carrier'],
+  orders: ['all', 'receive', 'issue', 'transfer', 'PENDING', 'awaiting'],
+  reports: ['transactions', 'inventory', 'transfer', 'low', 'activitylogs'],
+  settings: ['profile', 'users', 'roles', 'organization', 'general'],
+}
+const actions = ['receive', 'issue', 'transfer', 'count', 'adjust']
+const money = (n) =>
+  Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 })
+const date = (value) =>
+  value
+    ? new Date(value).toLocaleString('th-TH', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+        timeZone: 'Asia/Bangkok',
+      })
+    : '—'
+const day = (value) =>
+  new Date(value).toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' })
+const esc = (value) =>
+  String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+const tag = (value) =>
+  '<span class="tag">' + esc(labels[value] || value) + '</span>'
+const button = (action, label, primary = false) =>
+  '<button type="button" data-action="' +
+  esc(action) +
+  '" class="btn ' +
+  (primary ? 'btn-primary' : 'btn-light') +
+  '">' +
+  esc(label) +
+  '</button>'
+const actionSelect = (actions) =>
+  '<select class="form-select row-actions" aria-label="จัดการรายการ">' +
+  options(actions, '', 'จัดการ') +
+  '</select>'
+const options = (items, value = '', placeholder = '') =>
+  (placeholder ? '<option value="">' + esc(placeholder) + '</option>' : '') +
+  items
+    .map(
+      ([id, label]) =>
+        '<option value="' +
+        esc(id) +
+        '" ' +
+        ([value].flat().map(String).includes(String(id)) ? 'selected' : '') +
+        '>' +
+        esc(label) +
+        '</option>',
+    )
+    .join('')
+const choices = (keys) => keys.map((key) => [key, labels[key] || key])
+const table = (head, rows) =>
+  '<div class="table-responsive rounded border"><table class="table table-hover"><thead><tr>' +
+  head
+    .split('|')
+    .map((h) => '<th>' + esc(h) + '</th>')
+    .join('') +
+  '</tr></thead><tbody>' +
+  rows
+    .map(
+      (row) =>
+        '<tr>' +
+        row.map((cell) => '<td>' + (cell ?? '—') + '</td>').join('') +
+        '</tr>',
+    )
+    .join('') +
+  '</tbody></table></div>' +
+  (rows.length ? '' : '<p class="text-center muted py-4">ไม่พบรายการ</p>')
+let data,
+  me,
+  page,
+  tab,
+  scope = '',
+  filters = {},
+  charts = [],
+  saving = false
+const admin = () => me.role === 'Admin'
+const manager = () => me.role !== 'Staff'
+const allowed = (id) => admin() || me.warehouses.includes(id)
+const get = (key, id) => data[key]?.find((row) => row._id === id)
+const text = (key, id) => {
+  const item =
+    get(key, id) ||
+    (key === 'destinations' ? get('warehouses', id) : null) ||
+    (key === 'bins' ? get('locations', id) : null)
+  return item?.name || item?.code || '—'
+}
+const show = (key, id) => esc(text(key, id))
+const list = (key, includeInactive = false) =>
+  data[key]
+    .filter((row) => includeInactive || row.active !== false)
+    .map((row) => [
+      row._id,
+      (row.sku || row.code || '') + (row.name ? ' ' + row.name : ''),
+    ])
+const matches = (...values) =>
+  values
+    .join(' ')
+    .toLowerCase()
+    .includes((filters.search || '').toLowerCase())
+const inside = (row) =>
+  !scope || row.warehouse === scope || row.destination === scope
+const pending = (o) => ['IN_TRANSIT', 'PARTIALLY_RECEIVED'].includes(o.status)
+const awaitingReceipt = (order) =>
+  pending(order) && allowed(order.destination) && (!scope || order.destination === scope)
+const inDate = (row) =>
+  (!filters.from || day(row.createdAt) >= filters.from) &&
+  (!filters.to || day(row.createdAt) <= filters.to)
+const productMatch = (id) =>
+  (!filters.product || filters.product === id) &&
+  (!filters.category || get('products', id)?.category === filters.category)
+const filterSelect = (key, items, title) =>
+  '<select data-filter="' +
+  key +
+  '" class="form-select" aria-label="' +
+  title +
+  '">' +
+  options(items, filters[key], title) +
+  '</select>'
+const search = () =>
+  '<input class="form-control" type="search" data-filter="search" placeholder="ค้นหา…" aria-label="ค้นหา" value="' +
+  esc(filters.search) +
+  '">'
+const dates = () =>
+  ['from', 'to']
+    .map(
+      (key, i) =>
+        '<label>' +
+        (i ? 'ถึง' : 'ตั้งแต่') +
+        ' <input type="date" class="form-control d-inline-block w-auto" data-filter="' +
+        key +
+        '" value="' +
+        esc(filters[key]) +
+        '"></label>',
+    )
+    .join('')
+const toolbar = (html) => '<div class="toolbar">' + html + '</div>'
+const panel = (title, body) =>
+  '<section class="panel mb-3"><h2 class="mb-3">' +
+  esc(title) +
+  '</h2>' +
+  body +
+  '</section>'
+const productThumb = (p) =>
+  '<img alt="" src="' + esc(p?.image || '/images/placeholder.png') + '">'
+document.addEventListener(
+  'error',
+  (event) => {
+    if (
+      event.target instanceof HTMLImageElement &&
+      !event.target.src.endsWith('placeholder.png')
+    )
+      event.target.src = '/images/placeholder.png'
+  },
+  true,
+)
+
+async function api(path, method = 'GET', body, key) {
+  const headers = { 'Content-Type': 'application/json', 'X-Warehouse': '1' }
+  if (key) headers['Idempotency-Key'] = key
+  const response = await fetch('/api/' + path, {
+    method,
+    headers,
+    body: JSON.stringify(body),
+  })
+  const result = await response.json()
+  if (response.status === 401) loginPage()
+  if (!response.ok) throw Error(result.message)
+  return result
+}
+function loginPage() {
+  me = null
+  data = null
+  scope = ''
+  dialog.hide()
+  $('#shell').hidden = true
+  $('#login').hidden = false
+  $('#signin').reset()
+  $('#student').focus()
+}
+$('#signin').onsubmit = async (event) => {
+  event.preventDefault()
+  try {
+    await api('auth/login', 'POST', { student: $('#student').value.trim(), password: $('#password').value })
+    $('#loginError').textContent = ''
+    history.replaceState(null, '', '#dashboard')
+    await refresh()
+  } catch (error) {
+    $('#loginError').textContent = error.message
+  }
+}
+$('#logout').onclick = async () => {
+  await api('auth/logout', 'POST', {})
+  loginPage()
+}
+$('#compact').onclick = () => $('#shell').classList.toggle('compact')
+$('#bell').onclick = () => {
+  location.hash = 'orders/awaiting'
+}
+$('#scope').onchange = (event) => {
+  scope = event.target.value
+  filters = {}
+  render()
+}
+async function refresh() {
+  data = await api('dashboard')
+  me = data.me
+  $('#login').hidden = true
+  $('#shell').hidden = false
+  $('#account').innerHTML =
+    '<b>' +
+    esc((me.nickname || me.name)[0]) +
+    '</b><span>' +
+    esc(me.nickname || me.name) +
+    ' · ' +
+    me.role +
+    '</span>'
+  if (!get('warehouses', scope)) scope = ''
+  $('#scope').innerHTML = options(list('warehouses', true), scope, 'ทุกคลังสินค้า')
+  render()
+}
+function render() {
+  charts.forEach((chart) => chart.destroy())
+  charts = []
+  const [route, part] = location.hash.slice(1).split('/')
+  page = Object.hasOwn(pages, route) ? route : 'dashboard'
+  tab = tabs[page]?.includes(part) ? part : tabs[page]?.[0]
+  if (tab === 'users' && !admin()) tab = 'profile'
+  $('#nav').innerHTML = Object.entries(pages)
+    .map(
+      ([key, [name, icon]]) =>
+        '<a class="side-link ' +
+        (page === key ? 'active' : '') +
+        '" title="' +
+        name +
+        '" href="#' +
+        key +
+        '"><i class="bi bi-' +
+        icon +
+        '"></i><span>' +
+        name +
+        '</span></a>',
+    )
+    .join('')
+  $('#title').textContent = pages[page][0]
+  document.title = pages[page][0] + ' · Warehouse'
+  $('#bell').classList.toggle(
+    'text-primary',
+    data.orders.some(awaitingReceipt),
+  )
+  const nav = tabs[page]
+    ? '<div class="tabs">' +
+      tabs[page]
+        .filter((t) => t !== 'users' || admin())
+        .map(
+          (t) =>
+            '<button class="' +
+            (t === tab ? 'active' : '') +
+            '" data-action="tab:' +
+            t +
+            '">' +
+            labels[t] +
+            '</button>',
+        )
+        .join('') +
+      '</div>'
+    : ''
+  content.innerHTML =
+    '<h1 class="mb-4">' +
+    pages[page][0] +
+    '</h1>' +
+    nav +
+    '<div id="view"></div>'
+  const views = { dashboard, inventory, orders, reports, settings }
+  if (views[page]) views[page]()
+  else catalog(page === 'partners' ? 'partners' : tab)
+}
+window.onhashchange = () => {
+  filters = {}
+  dialog.hide()
+  if (me) render()
+}
+$('#nav').onclick = () => bootstrap.Offcanvas.getInstance('#sidebar')?.hide()
+content.addEventListener('input', (event) => {
+  const key = event.target.dataset.filter
+  if (!key) return
+  filters[key] = event.target.value
+  const cursor = event.target.selectionStart
+  render()
+  const field = content.querySelector('[data-filter="' + key + '"]')
+  field?.focus()
+  if (cursor != null) field.setSelectionRange(cursor, cursor)
+})
+function modal(title, html, submit, submitLabel = 'บันทึก') {
+  $('#modalTitle').textContent = title
+  $('#fields').oninput = null
+  $('#fields').onchange = null
+  $('#fields').innerHTML = html
+  $('#save').hidden = !submit
+  $('#save').textContent = submitLabel
+  $('#error').textContent = ''
+  const key = crypto.randomUUID()
+  editor.onsubmit = async (event) => {
+    event.preventDefault()
+    if (!submit || saving) return
+    saving = true
+    $('#save').disabled = true
+    try {
+      await submit(Object.fromEntries(new FormData(editor)), key)
+      dialog.hide()
+      await refresh()
+    } catch (error) {
+      $('#error').textContent = error.message
+    } finally {
+      saving = false
+      $('#save').disabled = false
+    }
+  }
+  dialog.show()
+}
+function field(
+  key,
+  value = '',
+  items = null,
+  required = false,
+  type = 'text',
+  title = names[key],
+) {
+  const attributes =
+    ' class="' +
+    (items ? 'form-select' : 'form-control') +
+    '" name="' +
+    key +
+    '" ' +
+    (required ? 'required' : '')
+  const control = items
+    ? '<select' +
+      attributes +
+      (key === 'warehouses' ? ' multiple' : '') +
+      '>' +
+      options(items, value, key === 'warehouses' ? '' : 'เลือก' + title) +
+      '</select>'
+    : '<input' +
+      attributes +
+      ' type="' +
+      type +
+      '" value="' +
+      esc(value) +
+      '" ' +
+      (type === 'number'
+        ? 'min="0" step="' +
+          (key === 'cost' || key === 'capacity' ? 'any' : '1') +
+          '"'
+        : '') +
+      '>'
+  return (
+    '<label class="col-12 col-md-6">' +
+    title +
+    (required ? ' *' : '') +
+    control +
+    '</label>'
+  )
+}
+const grid = (html) => '<div class="row g-3">' + html + '</div>'
+function edit(tableName, id) {
+  const row = get(tableName, id) || {
+    warehouse: scope,
+    type: tab,
+    active: true,
+  }
+  const selects = {
+    warehouse: list('warehouses'),
+    manager: list('managers'),
+    category: list('categories'),
+    warehouses: list('warehouses'),
+    role: choices(['Admin', 'Manager', 'Staff']),
+    type: choices(tabs.partners),
+    active: [
+      ['true', 'ใช้งาน'],
+      ['false', 'ปิดใช้งาน'],
+    ],
+  }
+  if (tableName === 'products') selects.unit = list('units')
+  const html = configs[tableName]
+    .split(' ')
+    .filter(
+      (k) =>
+        !(k === 'warehouse' && id) &&
+        !(k === 'active' && tableName === 'warehouses' && !admin()),
+    )
+    .map((k) =>
+      field(
+        k,
+        row[k],
+        selects[k],
+        [
+          'sku',
+          'code',
+          'name',
+          'warehouse',
+          'role',
+          'category',
+          'student',
+          'type',
+          'active',
+        ].includes(k) ||
+          (tableName === 'products' && k === 'unit'),
+        ['cost', 'capacity'].includes(k)
+          ? 'number'
+          : k === 'email'
+            ? 'email'
+            : 'text',
+      ),
+    )
+    .join('')
+  modal((id ? 'แก้ไข' : 'เพิ่ม') + labels[tableName], grid(html), async (body) => {
+    if (tableName === 'products') body.cost = Number(body.cost)
+    if (tableName === 'warehouses') body.capacity = Number(body.capacity)
+    if (tableName === 'users')
+      body.warehouses = new FormData(editor).getAll('warehouses')
+    await api(tableName + (id ? '/' + id : ''), id ? 'PUT' : 'POST', body)
+  })
+}
+function catalog(key) {
+  const rows = data[key].filter(
+    (r) =>
+      (key !== 'partners' || r.type === tab) &&
+      (key !== 'locations' || inside(r)) &&
+      (!filters.active || String(r.active) === filters.active) &&
+      matches(r.code, r.name, r.sku, r.barcode, r.student, r.province),
+  )
+  const create = manager() && (key !== 'warehouses' || admin())
+  let html = toolbar(
+    search() +
+      filterSelect(
+        'active',
+        [
+          ['true', 'ใช้งาน'],
+          ['false', 'ปิดใช้งาน'],
+        ],
+        'ทุกสถานะ',
+      ) +
+      (create ? button('edit:' + key, '+ เพิ่ม' + labels[key], true) : ''),
+  )
+  const columns = {
+    warehouses: ['code', 'name', 'province', 'manager'],
+    locations: ['warehouse', 'code', 'zone', 'rack', 'shelf', 'bin'],
+    products: ['sku', 'name', 'category', 'unit', 'cost'],
+    users: ['student', 'name', 'role'],
+    partners: ['code', 'name', 'contact', 'phone'],
+  }[key] || ['name']
+  const refs = {
+    warehouse: 'warehouses',
+    manager: 'managers',
+    unit: 'units',
+    category: 'categories',
+  }
+  html += table(
+    columns.map((k) => names[k]).join('|') + '|สถานะ|จัดการ',
+    rows.map((r) => [
+      ...columns.map((k) => (refs[k] ? show(refs[k], r[k]) : esc(r[k]))),
+      tag(r.active ? 'ใช้งาน' : 'ปิดใช้งาน'),
+      actionSelect([
+        ['detail:' + key + ':' + r._id, 'ดู'],
+        ...(manager() ? [['edit:' + key + ':' + r._id, 'แก้ไข']] : []),
+        ...(create ? [['delete:' + key + ':' + r._id, 'ลบ']] : []),
+      ]),
+    ]),
+  )
+  $('#view').innerHTML = '<div class="panel">' + html + '</div>'
+}
+function detail(key, id, section = 'info') {
+  const row = get(key, id)
+  const refs = {
+    warehouse: 'warehouses',
+    manager: 'managers',
+    category: 'categories',
+    unit: 'units',
+  }
+  const sections = {
+    info: 'ข้อมูลทั่วไป',
+    stock: 'สินค้าคงคลัง',
+    bins: 'ตำแหน่ง',
+    history: 'ประวัติ',
+    config: 'ตั้งค่า',
+  }
+  let html =
+    key === 'warehouses'
+      ? toolbar(
+          Object.entries(sections)
+            .map(([k, v]) =>
+              button('detail:' + key + ':' + id + ':' + k, v, k === section),
+            )
+            .join(''),
+        )
+      : ''
+  if (section === 'info')
+    html +=
+      '<dl class="row">' +
+      configs[key]
+        .split(' ')
+        .map(
+          (k) =>
+            '<dt class="col-5">' +
+            names[k] +
+            '</dt><dd class="col-7">' +
+            (k === 'active'
+              ? row.active
+                ? 'ใช้งาน'
+                : 'ปิดใช้งาน'
+              : k === 'warehouses'
+                ? esc(
+                    row.warehouses.map((w) => text('warehouses', w)).join(', '),
+                  )
+                : refs[k] && !(k === 'unit' && key === 'warehouses')
+                  ? show(refs[k], row[k])
+                  : esc(labels[row[k]] || row[k])) +
+            '</dd>',
+        )
+        .join('') +
+      '</dl>'
+  if (section === 'stock' || key === 'products')
+    html += inventoryTable(
+      stockRows().filter((r) =>
+        key === 'products' ? r.product === id : r.warehouse === id,
+      ),
+      false,
+    )
+  if (section === 'bins')
+    html += table(
+      'รหัส|โซน|แถว|ชั้น|ช่อง',
+      data.locations
+        .filter((r) => r.warehouse === id)
+        .map((r) => [r.code, r.zone, r.rack, r.shelf, r.bin].map(esc)),
+    )
+  if (section === 'config')
+    html += manager()
+      ? button('edit:warehouses:' + id, 'แก้ไขคลังสินค้า')
+      : 'สิทธิ์ดูข้อมูล'
+  if (section === 'history')
+    html += activity(
+      data.activitylogs.filter((r) =>
+        [r.warehouse, r.destination].includes(id),
+      ),
+    )
+  if (key === 'products' || key === 'partners') {
+    html += orderTable(
+      data.orders.filter((o) =>
+        key === 'products'
+          ? o.lines.some((l) => l.product === id)
+          : [o.partner, o.carrier].includes(id),
+      ),
+    )
+    if (key === 'products')
+      html += movements(data.transactions.filter((t) => t.product === id))
+  }
+  modal(row.name || row.code, html)
+}
+function stockRows() {
+  return data.inventory.map((row) => {
+    const product = get('products', row.product)
+    const minimum =
+      data.minimums.find(
+        (m) => m.warehouse === row.warehouse && m.product === row.product,
+      )?.minimum || 0
+    const available = row.onHand - row.reserved - row.damaged
+    const total = data.inventory
+      .filter((r) => r.product === row.product && r.warehouse === row.warehouse)
+      .reduce((s, r) => s + r.onHand - r.reserved - r.damaged, 0)
+    return {
+      ...row,
+      p: product,
+      minimum,
+      available,
+      state: total === 0 ? 'หมด' : total <= minimum ? 'ใกล้หมด' : 'ปกติ',
+    }
+  })
+}
+function inventoryTable(rows, controls = true) {
+  return table(
+    'รูป|SKU|สินค้า|คลัง|ตำแหน่ง|มีอยู่|จอง|ชำรุด|พร้อมใช้|ขั้นต่ำต่อคลัง|สถานะ' +
+      (controls ? '|จัดการ' : ''),
+    rows.map((r) => [
+      productThumb(r.p),
+      esc(r.p.sku),
+      esc(r.p.name),
+      show('warehouses', r.warehouse),
+      show('locations', r.location),
+      r.onHand,
+      r.reserved,
+      r.damaged,
+      r.available + ' ' + show('units', r.p.unit),
+      r.minimum,
+      tag(r.state),
+      ...(controls
+        ? [
+            actionSelect([
+              ['stock:issue:' + r._id, 'เบิกออก'],
+              ...(manager() ? [['minimum:' + r._id, 'ขั้นต่ำ']] : []),
+            ]),
+          ]
+        : []),
+    ]),
+  )
+}
+const quick = () =>
+  actions
+    .filter((k) => manager() || k !== 'adjust')
+    .map((k) => button('stock:' + k, labels[k], k === 'receive'))
+    .join('')
+function inventory() {
+  const rows = stockRows().filter(
+    (r) =>
+      inside(r) &&
+      productMatch(r.product) &&
+      matches(r.p.name, r.p.sku, r.p.barcode) &&
+      (!filters.location || r.location === filters.location) &&
+      (!filters.state || r.state === filters.state),
+  )
+  $('#view').innerHTML =
+    toolbar(quick()) +
+    '<div class="panel">' +
+    toolbar(
+      search() +
+        filterSelect(
+          'location',
+          data.locations
+            .filter(inside)
+            .map((r) => [
+              r._id,
+              text('warehouses', r.warehouse) + ' · ' + r.code,
+            ]),
+          'ทุกตำแหน่ง',
+        ) +
+        filterSelect('category', list('categories'), 'ทุกหมวดหมู่') +
+        filterSelect('state', choices(['ปกติ', 'ใกล้หมด', 'หมด']), 'ทุกสถานะ'),
+    ) +
+    inventoryTable(rows) +
+    '</div>'
+}
+function lineForm(type, product) {
+  return (
+    '<div class="line border-bottom py-2">' +
+    grid(
+      field('product', product, list('products'), true) +
+        field(
+          'qty',
+          '',
+          null,
+          true,
+          'number',
+          type === 'count' ? 'จำนวนที่นับได้' : 'จำนวน',
+        ) +
+        (type === 'receive' ? field('cost', '', null, true, 'number') : '') +
+        '<div class="col-md-6 d-flex align-items-end justify-content-between"><small class="balance"></small>' +
+        button('removeLine', 'ลบ') +
+        '</div>',
+    ) +
+    '</div>'
+  )
+}
+const partnerList = (type) =>
+  list('partners').filter(([id]) => get('partners', id).type === type)
+function stock(type, id) {
+  const row = get('inventory', id)
+  const wh = row?.warehouse || scope || list('warehouses')[0]?.[0]
+  let html =
+    field('warehouse', wh, list('warehouses'), true) +
+    field('location', '', [], true)
+  if (type === 'transfer')
+    html +=
+      field('destination', '', list('destinations'), true) +
+      field('target', '', [], true) +
+      field(
+        'method',
+        'pickup',
+        choices(['pickup', 'external', 'company']),
+        true,
+      ) +
+      field('eta', '', null, false, 'date') +
+      field('vehicle') +
+      field('driver') +
+      field('phone')
+  if (type === 'receive')
+    html += field(
+      'partner',
+      '',
+      partnerList('Supplier'),
+      true,
+      'text',
+      'ผู้จำหน่าย',
+    )
+  if (type === 'issue')
+    html += field('partner', '', partnerList('Customer')) + field('recipient')
+  if (['transfer', 'receive', 'issue'].includes(type))
+    html +=
+      field('carrier', '', partnerList('Carrier')) +
+      field('tracking') +
+      field('reference')
+  if (type === 'adjust')
+    html += field(
+      'adjustment',
+      '',
+      choices(['damage', 'dispose', 'lost', 'expired', 'extra']),
+      true,
+    )
+  if (['adjust', 'issue'].includes(type))
+    html += field('reason', '', null, true)
+  html += field('note')
+  if (type === 'transfer')
+    html +=
+      '<label class="col-12"><input type="checkbox" name="draft"> เก็บเป็นฉบับร่าง</label>'
+  modal(
+    labels[type],
+    grid(html) +
+      '<div id="lines">' +
+      lineForm(type, row?.product) +
+      '</div><div class="mt-3">' +
+      button('addLine:' + type, '+ เพิ่มรายการ') +
+      '</div>',
+    async (body, key) => {
+      body.lines = [...editor.querySelectorAll('.line')].map((line) => {
+        const entry = {
+          product: line.querySelector('[name=product]').value,
+          qty: Number(line.querySelector('[name=qty]').value),
+        }
+        if (type === 'receive')
+          entry.cost = Number(line.querySelector('[name=cost]').value)
+        return entry
+      })
+      body.draft = body.draft === 'on'
+      await api('inventory/' + type, 'POST', body, key)
+    },
+    ['adjust', 'count', 'transfer'].includes(type)
+      ? 'สร้างเอกสาร'
+      : 'ยืนยันรายการ',
+  )
+  const pick = (key, warehouse, value) => {
+    editor.elements[key].innerHTML = options(
+      data.bins
+        .filter((b) => b.warehouse === warehouse)
+        .map((b) => [b._id, b.code]),
+      value,
+      'เลือกตำแหน่ง',
+    )
+  }
+  pick('location', wh, row?.location)
+  editor.elements.warehouse.onchange = () =>
+    pick('location', editor.elements.warehouse.value)
+  if (type === 'transfer')
+    editor.elements.destination.onchange = () =>
+      pick('target', editor.elements.destination.value)
+  $('#fields').oninput = () => updateBalance(type)
+  $('#fields').onchange = (event) => {
+    if (type === 'receive' && event.target.name === 'product') {
+      const line = event.target.closest('.line')
+      line.querySelector('[name=cost]').value =
+        get('products', event.target.value)?.cost ?? ''
+    }
+    updateBalance(type)
+  }
+  updateBalance(type)
+}
+function updateBalance(type) {
+  if (!$('#lines')) return
+  for (const line of document.querySelectorAll('.line')) {
+    const product = line.querySelector('[name=product]').value
+    const qty = Number(line.querySelector('[name=qty]').value)
+    const row = stockRows().find(
+      (r) =>
+        r.product === product && r.location === editor.elements.location.value,
+    )
+    const before = row?.onHand || 0
+    const adjustment = editor.elements.adjustment?.value
+    let summary = 'มีอยู่ ' + before + ' · พร้อมใช้ ' + (row?.available || 0)
+    if (type === 'count') summary += ' · ส่วนต่าง ' + (qty - before)
+    if (type === 'adjust')
+      summary +=
+        ' · หลังปรับ ' +
+        (before +
+          (adjustment === 'extra' ? qty : adjustment === 'damage' ? 0 : -qty))
+    line.querySelector('.balance').textContent = product ? summary : ''
+  }
+}
+function orderTable(rows) {
+  return table(
+    'เลขเอกสาร|ประเภท|ต้นทาง / คลัง|ปลายทาง|สถานะ|รายการ|คู่ค้า|ขนส่ง|เลขพัสดุ|ผู้สร้าง|ผู้ส่ง|ผู้รับ|วันที่',
+    rows.map((o) => {
+      const people = (action) =>
+        esc(
+          o.timeline
+            .filter((t) => t.action === action)
+            .map((t) => t.name)
+            .join(', '),
+        )
+      return [
+        button('order:' + o._id, o.number),
+        labels[o.type],
+        show('destinations', o.warehouse),
+        show('destinations', o.destination),
+        tag(o.status),
+        o.lines.length,
+        show('partners', o.partner),
+        show('partners', o.carrier),
+        esc(o.tracking),
+        esc(o.timeline[0].name),
+        people('dispatch'),
+        people('receive'),
+        date(o.createdAt),
+      ]
+    }),
+  )
+}
+function orders() {
+  const rows = data.orders.filter(
+    (o) =>
+      inside(o) &&
+      inDate(o) &&
+      matches(o.number, o.tracking) &&
+      (!filters.status || filters.status === o.status) &&
+      (tab === 'all' ||
+        tab === o.type ||
+        tab === o.status ||
+        (tab === 'awaiting' && awaitingReceipt(o))),
+  )
+  $('#view').innerHTML =
+    toolbar(
+      search() +
+        filterSelect(
+          'status',
+          choices([
+            'DRAFT',
+            'PENDING',
+            'APPROVED',
+            'IN_TRANSIT',
+            'PARTIALLY_RECEIVED',
+            'RECEIVED',
+            'COMPLETED',
+            'CANCELLED',
+          ]),
+          'ทุกสถานะ',
+        ) +
+        dates(),
+    ) + orderTable(rows)
+}
+function order(id) {
+  const o = get('orders', id)
+  const origin = allowed(o.warehouse)
+  const controls = []
+  if (origin && o.status === 'DRAFT') controls.push('submit')
+  if (origin && manager() && o.status === 'PENDING') controls.push('approve')
+  if (origin && o.status === 'APPROVED') controls.push('dispatch')
+  if (allowed(o.destination) && pending(o)) controls.push('receive')
+  if (
+    origin &&
+    ['DRAFT', 'PENDING', 'APPROVED'].includes(o.status) &&
+    (manager() || me._id === o.timeline[0].user)
+  )
+    controls.push('cancel')
+  const details = [
+    ['คลัง', text('destinations', o.warehouse)],
+    ['ตำแหน่ง', text('bins', o.location)],
+    ['ปลายทาง', text('destinations', o.destination)],
+    ['ตำแหน่งปลายทาง', text('bins', o.target)],
+    ['คู่ค้า', text('partners', o.partner)],
+    ['วิธีขนส่ง', labels[o.method]],
+    ['บริษัทขนส่ง', text('partners', o.carrier)],
+    ['ปรับยอด', labels[o.adjustment]],
+    ...[
+      'tracking',
+      'recipient',
+      'reference',
+      'vehicle',
+      'driver',
+      'phone',
+      'eta',
+      'reason',
+      'note',
+    ].map((k) => [names[k], o[k]]),
+  ]
+  const info = details
+    .filter(([, v]) => v && v !== '—')
+    .map(
+      ([k, v]) =>
+        '<div class="col-md-6"><small>' + k + '</small> ' + esc(v) + '</div>',
+    )
+    .join('')
+  modal(
+    o.number + ' · ' + labels[o.type],
+    tag(o.status) +
+      grid(info) +
+      (o.type === 'count'
+        ? table(
+            'สินค้า|ในระบบ|นับจริง|ส่วนต่าง',
+            o.lines.map((l) => [
+              show('products', l.product),
+              l.expected,
+              l.qty,
+              l.qty - l.expected,
+            ]),
+          )
+        : table(
+            'สินค้า|จำนวน|หน่วย|ต้นทุน' +
+              (o.type === 'transfer' ? '|รับโอนแล้ว|ระหว่างทาง' : ''),
+            o.lines.map((l) => [
+              show('products', l.product),
+              l.qty,
+              show('units', get('products', l.product).unit),
+              money(l.cost),
+              ...(o.type === 'transfer'
+                ? [l.received, pending(o) ? l.qty - l.received : 0]
+                : []),
+            ]),
+          )) +
+      '<h3 class="my-3">ประวัติเอกสาร</h3>' +
+      table(
+        'ขั้นตอน|เวลา|ผู้ดำเนินการ|รหัสนักศึกษา|หมายเหตุ',
+        o.timeline.map((t) => [
+          labels[t.action],
+          date(t.time),
+          esc(t.name),
+          esc(t.student),
+          esc(t.note),
+        ]),
+      ) +
+      '<div class="mt-3">' +
+      toolbar(
+        controls
+          .map((a) =>
+            button(
+              'transition:' + id + ':' + a,
+              a === 'receive' ? 'ยืนยันรับ' : labels[a],
+              a !== 'cancel',
+            ),
+          )
+          .join('') + button('print', 'พิมพ์'),
+      ) +
+      '</div>',
+  )
+}
+function transition(id, action) {
+  const o = get('orders', id)
+  let html = ''
+  if (action === 'receive')
+    html = o.lines
+      .map((l, i) =>
+        field(
+          'qty' + i,
+          l.qty - l.received,
+          null,
+          true,
+          'number',
+          esc(text('products', l.product)) + ' · รอรับ ' + (l.qty - l.received),
+        ),
+      )
+      .join('')
+  if (action === 'dispatch' && o.method === 'external')
+    html =
+      field('carrier', o.carrier, partnerList('Carrier'), true) +
+      field('tracking', o.tracking, null, true)
+  if (action === 'dispatch' && o.method === 'company')
+    html =
+      field('driver', o.driver, null, true) +
+      field('vehicle', o.vehicle, null, true)
+  modal(
+    labels[action] + ' · ' + o.number,
+    grid(
+      html +
+        field(
+          'note',
+          '',
+          null,
+          false,
+          'text',
+          action === 'receive' ? 'หมายเหตุ / เหตุผลที่รับไม่ครบ' : 'หมายเหตุ',
+        ),
+    ),
+    async (body, key) => {
+      if (action === 'receive')
+        body.quantities = o.lines.map((l, i) => Number(body['qty' + i]))
+      await api('orders/' + id + '/' + action, 'POST', body, key)
+    },
+    'ยืนยัน' + labels[action],
+  )
+}
+function movements(rows) {
+  return table(
+    'เลขรายการ|เอกสาร|ประเภท|สินค้า|คลัง|ต้นทาง|ปลายทาง|ก่อน|เปลี่ยน|หลัง|จอง ±|ชำรุด ±|ขนส่ง|พัสดุ|ผู้ดำเนินการ|เวลา|เหตุผล',
+    rows.map((r) => {
+      const o = get('orders', r.order)
+      return [
+        esc(r.number),
+        o ? button('order:' + o._id, o.number) : '—',
+        labels[r.type],
+        show('products', r.product),
+        show('warehouses', r.warehouse),
+        show('destinations', o?.warehouse),
+        show('destinations', o?.destination),
+        r.before,
+        r.change,
+        r.after,
+        r.reservedChange || 0,
+        r.damagedChange || 0,
+        show('partners', o?.carrier),
+        esc(o?.tracking),
+        esc(r.name),
+        date(r.createdAt),
+        esc(r.reason),
+      ]
+    }),
+  )
+}
+function activity(rows) {
+  return table(
+    'วันเวลา|ผู้ดำเนินการ|รหัสนักศึกษา|กิจกรรม|ข้อมูล|รายละเอียด',
+    rows.map((r) => [
+      date(r.createdAt),
+      esc(r.name),
+      esc(r.student),
+      labels[r.action],
+      labels[r.resource],
+      esc(r.detail),
+    ]),
+  )
+}
+function reports() {
+  const people = [
+    ...new Set([...data.transactions, ...data.activitylogs].map((r) => r.name)),
+  ]
+  let tools = button('csv', 'ส่งออก CSV') + button('print', 'พิมพ์')
+  let body
+  if (tab === 'inventory' || tab === 'low') {
+    body = inventoryTable(
+      stockRows().filter(
+        (r) =>
+          inside(r) &&
+          productMatch(r.product) &&
+          (tab === 'inventory' || r.state !== 'ปกติ'),
+      ),
+      false,
+    )
+  } else {
+    tools +=
+      dates() +
+      filterSelect(
+        'user',
+        people.map((p) => [p, p]),
+        'ทุกคน',
+      )
+    const match = (r) =>
+      inside(r) && inDate(r) && (!filters.user || r.name === filters.user)
+    if (tab === 'activitylogs') body = activity(data.activitylogs.filter(match))
+    if (tab === 'transfer')
+      body = orderTable(
+        data.orders.filter(
+          (o) =>
+            o.type === 'transfer' &&
+            inside(o) &&
+            inDate(o) &&
+            o.lines.some((l) => productMatch(l.product)) &&
+            (!filters.user || o.timeline.some((t) => t.name === filters.user)),
+        ),
+      )
+    if (tab === 'transactions') {
+      tools += filterSelect(
+        'type',
+        choices([...new Set(data.transactions.map((t) => t.type))]),
+        'ทุกประเภท',
+      )
+      body = movements(
+        data.transactions.filter(
+          (t) =>
+            match(t) &&
+            productMatch(t.product) &&
+            (!filters.type || filters.type === t.type),
+        ),
+      )
+    }
+  }
+  if (tab !== 'activitylogs')
+    tools +=
+      filterSelect('product', list('products', true), 'ทุกสินค้า') +
+      filterSelect('category', list('categories', true), 'ทุกหมวดหมู่')
+  $('#view').innerHTML = toolbar(tools) + body
+}
+function csv() {
+  const lines = [...content.querySelectorAll('tr')].map((row) =>
+    [...row.cells]
+      .map((cell) => {
+        let value = cell.innerText.trim()
+        if (/^[=+@-]/.test(value)) value = "'" + value
+        return '"' + value.replaceAll('"', '""') + '"'
+      })
+      .join(','),
+  )
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(
+    new Blob(['\uFEFF' + lines.join('\r\n')], {
+      type: 'text/csv;charset=utf-8',
+    }),
+  )
+  link.download = tab + '.csv'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+function dashboard() {
+  const selected = get('warehouses', scope)
+  if (selected) {
+    content.querySelector('h1').textContent =
+      'ภาพรวม · ' + selected.code + ' ' + selected.name
+  }
+  const rows = stockRows().filter(inside)
+  const warehouses = selected ? [selected] : data.warehouses.filter((w) => w.active)
+  const categories = data.categories.filter(
+    (category) => !selected || rows.some((row) => row.p.category === category._id),
+  )
+  const unique = [
+    ...new Map(rows.map((r) => [r.product + r.warehouse, r])).values(),
+  ]
+  const low = unique.filter((r) => r.state === 'ใกล้หมด')
+  const empty = unique.filter((r) => r.state === 'หมด')
+  const transit = data.orders.filter((o) => inside(o) && pending(o))
+  const total = (items) => items.reduce((s, r) => s + r.onHand * r.p.cost, 0)
+  const metrics = [
+    selected
+      ? ['ตำแหน่งจัดเก็บ', data.locations.filter((l) => l.active && inside(l)).length, 'geo-alt']
+      : ['คลังสินค้า', warehouses.length, 'buildings'],
+    ['SKU ในคลัง', new Set(rows.map((r) => r.product)).size, 'box'],
+    ['มูลค่าสต็อก', '฿' + money(total(rows)), 'wallet2'],
+    ['ใกล้หมด', low.length, 'exclamation-circle'],
+    ['สินค้าหมด', empty.length, 'slash-circle'],
+    ['กำลังขนส่ง', transit.length, 'truck'],
+  ]
+  const cards = metrics
+    .map(
+      ([label, value, icon]) =>
+        '<div class="col-6 col-md-4 col-xxl-2"><div class="panel metric h-100"><i class="bi bi-' +
+        icon +
+        '"></i><small>' +
+        label +
+        '</small><b>' +
+        value +
+        '</b></div></div>',
+    )
+    .join('')
+  const graph = (id, title) =>
+    '<div class="col-xl-4"><div class="panel h-100"><h3>' +
+    title +
+    '</h3><div class="chart"><canvas id="' +
+    id +
+    '"></canvas></div></div></div>'
+  const tx = data.transactions.filter((r) => inside(r) && inDate(r))
+  $('#view').innerHTML =
+    toolbar(quick() + (manager() ? button('edit:products', '+ เพิ่มสินค้า') : '')) +
+    '<div class="row g-3 mb-4">' +
+    cards +
+    '</div>' +
+    toolbar(
+      button('range:1', 'วันนี้') +
+        button('range:7', '7 วัน') +
+        button('range:30', '30 วัน') +
+        dates() +
+        button('range:0', 'ทุกช่วงเวลา'),
+    ) +
+    '<div class="row g-3 mb-3">' +
+    graph('flow', 'รับเข้าและเบิกออก · จำนวนรายการ') +
+    graph('values', selected ? 'มูลค่าสต็อก · บาท' : 'มูลค่าตามคลัง · บาท') +
+    graph('shares', 'มูลค่าตามหมวดหมู่') +
+    '</div>' +
+    panel(
+      'ความเคลื่อนไหวล่าสุด',
+      table(
+        'วันเวลา|ประเภท|สินค้า|คลัง|เปลี่ยนแปลง|ผู้ดำเนินการ',
+        tx
+          .slice(0, 5)
+          .map((r) => [
+            date(r.createdAt),
+            tag(r.type),
+            show('products', r.product),
+            show('warehouses', r.warehouse),
+            r.change + ' ' + show('units', get('products', r.product).unit),
+            esc(r.name),
+          ]),
+      ),
+    ) +
+    panel(
+      'รอยืนยันรับสินค้า',
+      orderTable(transit.filter(awaitingReceipt)),
+    ) +
+    panel(
+      'ใกล้หมดและหมดสต็อก',
+      table(
+        'สินค้า|คลัง|พร้อมใช้|ขั้นต่ำ',
+        [...low, ...empty].map((r) => [
+          esc(r.p.name),
+          show('warehouses', r.warehouse),
+          rows
+            .filter(
+              (x) => x.product === r.product && x.warehouse === r.warehouse,
+            )
+            .reduce((s, x) => s + x.available, 0),
+          r.minimum,
+        ]),
+      ),
+    )
+  const colors = ['#533afd', '#73a5f3', '#97d7c4', '#ffbe7b', '#b9afff']
+  function chart(id, type, labels, datasets) {
+    charts.push(
+      new Chart($('#' + id), {
+        type,
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: {
+            legend: {
+              display: id !== 'values',
+              position: 'bottom',
+              labels: { boxWidth: 10, font: { family: 'Noto Sans Thai' } },
+            },
+          },
+        },
+      }),
+    )
+  }
+  const datesUsed = [
+    ...new Set(
+      tx
+        .filter((t) =>
+          ['receive', 'issue', 'dispatch', 'arrival'].includes(t.type),
+        )
+        .map((t) => day(t.createdAt)),
+    ),
+  ].sort()
+  if (datesUsed.length)
+    chart(
+      'flow',
+      'bar',
+      datesUsed,
+      [
+        ['receive', 'arrival'],
+        ['issue', 'dispatch'],
+      ].map((types, i) => ({
+        label: i ? 'ออก' : 'เข้า',
+        backgroundColor: colors[i],
+        data: datesUsed.map(
+          (d) =>
+            tx.filter((t) => types.includes(t.type) && day(t.createdAt) === d)
+              .length,
+        ),
+      })),
+    )
+  else
+    $('#flow').parentElement.innerHTML =
+      '<p class="muted text-center py-5">ยังไม่มีรายการรับเข้าหรือเบิกออกในช่วงนี้</p>'
+  chart(
+    'values',
+    'bar',
+    warehouses.map((w) => w.name),
+    [
+      {
+        backgroundColor: colors[0],
+        borderRadius: 4,
+        data: warehouses.map((w) =>
+          total(rows.filter((r) => r.warehouse === w._id)),
+        ),
+      },
+    ],
+  )
+  if (!categories.length) {
+    $('#shares').parentElement.innerHTML =
+      '<p class="muted text-center py-5">ยังไม่มีสินค้าในคลังนี้</p>'
+    return
+  }
+  chart(
+    'shares',
+    'doughnut',
+    categories.map((c) => c.name),
+    [
+      {
+        backgroundColor: colors,
+        data: categories.map((c) =>
+          total(rows.filter((r) => r.p.category === c._id)),
+        ),
+      },
+    ],
+  )
+}
+function profilePanel() {
+  const warehouses = data.warehouses
+    .map(
+      (warehouse) => `
+        <li class="d-flex align-items-center gap-2">
+          <i class="bi bi-buildings muted" aria-hidden="true"></i>
+          <span>${esc(warehouse.name)}</span>
+        </li>`,
+    )
+    .join('')
+
+  return panel(
+    'บัญชีของฉัน',
+    `<div class="profile d-flex flex-wrap align-items-center gap-3">
+      <span class="profile-avatar" aria-hidden="true">${esc((me.nickname || me.name)[0])}</span>
+      <div class="flex-grow-1">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <h3>${esc(me.name)}</h3>
+          <span class="tag">${esc(me.role)}</span>
+        </div>
+        <p class="muted mt-1">รหัสนักศึกษา ${esc(me.student)}</p>
+      </div>
+      <button type="button" class="btn btn-light" data-action="logout">
+        <i class="bi bi-box-arrow-right me-1" aria-hidden="true"></i> ออกจากระบบ
+      </button>
+    </div>
+    <div class="profile-warehouses mt-4 pt-3">
+      <h3 class="mb-3">คลังที่เข้าถึงได้</h3>
+      ${warehouses
+        ? `<ul class="list-unstyled d-flex flex-wrap gap-3 column-gap-4 mb-0">${warehouses}</ul>`
+        : '<p class="muted">ยังไม่ได้รับมอบหมายคลังสินค้า</p>'}
+    </div>`,
+  )
+}
+
+function settings() {
+  if (tab === 'users') return catalog('users')
+  const blocks = {
+    profile: profilePanel(),
+    roles: panel(
+      'สิทธิ์การใช้งาน',
+      table('บทบาท|ขอบเขต', [
+        ['Admin', 'ทุกคลังและบัญชีผู้ใช้'],
+        ['Manager', 'ดูแลคลังที่ได้รับมอบหมาย จัดการสินค้า คู่ค้า และอนุมัติ'],
+        ['Staff', 'รับเข้า เบิกออก โอนย้าย ยืนยันรับ และตรวจนับในคลังที่ดูแล'],
+      ]),
+    ),
+    organization: panel(
+      'คลังที่เข้าถึงได้',
+      table(
+        'รหัส|ชื่อ|จังหวัด',
+        data.warehouses.map((w) => [w.code, w.name, w.province].map(esc)),
+      ),
+    ),
+    general: panel('การแสดงผล', 'ภาษาไทย · บาท (THB) · เวลาเอเชีย/กรุงเทพฯ'),
+  }
+  $('#view').innerHTML = blocks[tab]
+}
+document.addEventListener('click', (event) => {
+  const control = event.target.closest('[data-action]')
+  if (control) runAction(control.dataset.action, control)
+})
+document.addEventListener('change', (event) => {
+  const control = event.target
+  if (!control.matches('.row-actions') || !control.value) return
+  const action = control.value
+  control.value = ''
+  runAction(action, control)
+})
+async function runAction(value, control) {
+  const [action, a, b, c] = value.split(':')
+  try {
+    if (action === 'tab') location.hash = page + '/' + a
+    if (action === 'logout') $('#logout').click()
+    if (action === 'range') {
+      filters = Number(a)
+        ? {
+            from: day(Date.now() - (Number(a) - 1) * 86400000),
+            to: day(Date.now()),
+          }
+        : {}
+      render()
+    }
+    if (action === 'edit') edit(a, b)
+    if (action === 'detail') detail(a, b, c)
+    if (
+      action === 'delete' &&
+      confirm('ยืนยันลบข้อมูลนี้? รายการที่มีประวัติจะถูกปิดใช้งานหรือปฏิเสธการลบ')
+    ) {
+      await api(a + '/' + b, 'DELETE', {})
+      await refresh()
+    }
+    if (action === 'stock') stock(a, b)
+    if (action === 'minimum') {
+      const r = stockRows().find((r) => r._id === a)
+      modal(
+        'ขั้นต่ำ · ' + r.p.name,
+        grid(field('minimum', r.minimum, null, true, 'number')),
+        (body) =>
+          api('minimums', 'PUT', {
+            product: r.product,
+            warehouse: r.warehouse,
+            minimum: Number(body.minimum),
+          }),
+      )
+    }
+    if (action === 'addLine') {
+      $('#lines').insertAdjacentHTML('beforeend', lineForm(a))
+      $('#lines').lastElementChild.querySelector('select').focus()
+    }
+    if (action === 'removeLine') {
+      const line = control.closest('.line')
+      if (document.querySelectorAll('.line').length > 1) line.remove()
+      else {
+        for (const input of line.querySelectorAll('input,select'))
+          input.value = ''
+        line.querySelector('.balance').textContent = ''
+      }
+    }
+    if (action === 'order') order(a)
+    if (action === 'transition') transition(a, b)
+    if (action === 'print') window.print()
+    if (action === 'csv') csv()
+  } catch (error) {
+    alert(error.message)
+  }
+}
+async function init() {
+  try {
+    const { signedIn } = await api('auth/status')
+    if (signedIn) await refresh()
+    else loginPage()
+  } catch (error) {
+    loginPage()
+    $('#loginError').textContent = error.message
+  }
+}
+init()
