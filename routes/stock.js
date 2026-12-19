@@ -9,6 +9,12 @@ function entryName(value) {
   check(typeof value === 'string' && value.trim().length <= 160, 'ชื่อยาวเกิน 160 ตัวอักษร')
   return value.trim()
 }
+async function partnerEntry(id, name, type) {
+  if (!id) return { id: undefined, name: entryName(name) }
+  const row = await find('partners', id)
+  check(row.active && row.type === type, 'พาร์ทเนอร์ไม่ตรงประเภทหรือปิดใช้งาน')
+  return { id: row._id, name: row.name }
+}
 async function place(id, warehouse) {
   const loc = await find('locations', id)
   check(loc.active && String(loc.warehouse) === warehouse, 'ตำแหน่งไม่ตรงกับคลัง')
@@ -93,11 +99,16 @@ async function create(type, b, user, number, key) {
     tracking: b.tracking,
   })
   if (type === 'receive') {
-    order.sourceName = entryName(b.sourceName)
+    const supplier = await partnerEntry(b.partner, b.sourceName, 'Supplier')
+    order.partner = supplier.id
+    order.sourceName = supplier.name
     check(order.sourceName, 'ระบุชื่อผู้ฝากหรือแหล่งที่มา')
   }
-  if (['receive', 'issue', 'transfer'].includes(type))
-    order.carrierName = entryName(b.carrierName)
+  if (['receive', 'issue', 'transfer'].includes(type)) {
+    const carrier = await partnerEntry(b.carrier, b.carrierName, 'Carrier')
+    order.carrier = carrier.id
+    order.carrierName = carrier.name
+  }
   if (type === 'issue')
     check(
       order.recipient?.trim() && order.reason?.trim(),
@@ -234,9 +245,10 @@ async function transition(id, action, b, user, key) {
   } else if (action === 'dispatch') {
     conflict(transfer && o.status === 'APPROVED')
     if (o.method === 'external') {
-      if (b.carrierName !== undefined) {
-        o.carrierName = entryName(b.carrierName)
-        o.carrier = undefined
+      if (b.carrierName !== undefined || b.carrier) {
+        const carrier = await partnerEntry(b.carrier, b.carrierName, 'Carrier')
+        o.carrierName = carrier.name
+        o.carrier = carrier.id
       }
       o.tracking = b.tracking || o.tracking
       check((o.carrierName || o.carrier) && o.tracking?.trim(), 'ระบุบริษัทและเลขพัสดุ')

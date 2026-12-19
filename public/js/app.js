@@ -7,13 +7,17 @@ const pages = {
   warehouses: ['คลังสินค้า', 'buildings'],
   inventory: ['สินค้าคงคลัง', 'boxes'],
   products: ['สินค้า', 'box-seam'],
-  orders: ['เอกสารและขนส่ง', 'truck'],
+  partners: ['พาร์ทเนอร์', 'people'],
   reports: ['รายงานและประวัติ', 'bar-chart'],
   settings: ['ตั้งค่า', 'gear'],
 }
 const labels = {
   ...Object.fromEntries(Object.entries(pages).map(([k, v]) => [k, v[0]])),
-  partners: 'คู่ค้าเดิม',
+  orders: 'รายการสต็อก',
+  Carrier: 'ขนส่ง',
+  Supplier: 'ซัพพลายเออร์',
+  balance: 'ยอดคงเหลือ',
+  tasks: 'รอดำเนินการ',
   locations: 'ตำแหน่งจัดเก็บ',
   categories: 'หมวดหมู่',
   units: 'หน่วยนับ',
@@ -117,12 +121,14 @@ const configs = {
   products: 'sku name barcode category unit cost image description active',
   units: 'name active',
   categories: 'name active',
+  partners: 'code name contact phone email address note active',
   users: 'student nickname name role warehouses active',
 }
 const tabs = {
   products: ['products', 'categories', 'units'],
   warehouses: ['warehouses', 'locations'],
-  orders: ['all', 'receive', 'issue', 'transfer', 'PENDING', 'awaiting'],
+  partners: ['Carrier', 'Supplier'],
+  inventory: ['balance', 'tasks', 'awaiting'],
   reports: ['transactions', 'inventory', 'transfer', 'low', 'activitylogs'],
   settings: ['profile', 'users', 'roles', 'organization', 'general'],
 }
@@ -321,7 +327,7 @@ $('#logout').onclick = async () => {
 }
 $('#compact').onclick = () => $('#shell').classList.toggle('compact')
 $('#bell').onclick = () => {
-  location.hash = 'orders/awaiting'
+  location.hash = 'inventory/awaiting'
 }
 $('#scope').onchange = (event) => {
   scope = event.target.value
@@ -398,7 +404,7 @@ function render() {
     '</h1>' +
     nav +
     '<div id="view"></div>'
-  const views = { dashboard, inventory, orders, reports, settings }
+  const views = { dashboard, inventory, partners: () => catalog('partners'), reports, settings }
   if (views[page]) views[page]()
   else catalog(tab)
 }
@@ -539,7 +545,8 @@ function edit(tableName, id) {
       ),
     )
     .join('')
-  modal((id ? 'แก้ไข' : 'เพิ่ม') + labels[tableName], grid(html), async (body) => {
+  modal((id ? 'แก้ไข' : 'เพิ่ม') + labels[tableName === 'partners' ? tab : tableName], grid(html), async (body) => {
+    if (tableName === 'partners') body.type = tab
     if (tableName === 'products') body.cost = Number(body.cost)
     if (tableName === 'warehouses') body.capacity = Number(body.capacity)
     if (tableName === 'users')
@@ -550,9 +557,10 @@ function edit(tableName, id) {
 function catalog(key) {
   const rows = data[key].filter(
     (r) =>
+      (key !== 'partners' || r.type === tab) &&
       (key !== 'locations' || inside(r)) &&
       (!filters.active || String(r.active) === filters.active) &&
-      matches(r.code, r.name, r.sku, r.barcode, r.student, r.province),
+      matches(r.code, r.name, r.sku, r.barcode, r.student, r.province, r.contact, r.phone),
   )
   const create = manager() && (key !== 'warehouses' || admin())
   let html = toolbar(
@@ -565,13 +573,14 @@ function catalog(key) {
         ],
         'ทุกสถานะ',
       ) +
-      (create ? button('edit:' + key, '+ เพิ่ม' + labels[key], true) : ''),
+      (create ? button('edit:' + key, '+ เพิ่ม' + labels[key === 'partners' ? tab : key], true) : ''),
   )
   const columns = {
     warehouses: ['code', 'name', 'province', 'manager'],
     locations: ['warehouse', 'code', 'zone', 'rack', 'shelf', 'bin'],
     products: ['sku', 'name', 'category', 'unit', 'cost'],
     users: ['student', 'name', 'role'],
+    partners: ['code', 'name', 'contact', 'phone', 'email'],
   }[key] || ['name']
   const refs = {
     warehouse: 'warehouses',
@@ -726,6 +735,7 @@ const quick = () =>
     .map((k) => button('stock:' + k, labels[k], k === 'receive'))
     .join('')
 function inventory() {
+  if (tab !== 'balance') return stockTasks()
   const rows = stockRows().filter(
     (r) =>
       inside(r) &&
@@ -785,10 +795,21 @@ function endpoints(o) {
   if (o.type === 'issue') return [wh, o.recipient || legacy || '—']
   return [wh, text('destinations', o.destination)]
 }
-function carrierField(value = '', required = false) {
-  return field('carrierName', value, null, required)
-    .replace('type="text"', 'type="text" maxlength="160" list="shipping-names"') +
-    '<datalist id="shipping-names"><option value="Flash Express"><option value="J&amp;T Express"><option value="ไปรษณีย์ไทย"><option value="DHL"></datalist>'
+function partnerField(type, value = '', required = false) {
+  const key = type === 'Carrier' ? 'carrierName' : 'sourceName'
+  const title = type === 'Carrier' ? 'บริษัทขนส่ง' : 'ซัพพลายเออร์ / ผู้ฝาก'
+  const choices = data.partners.filter(p => p.active && p.type === type)
+  return field(key, value, null, required, 'text', title)
+    .replace('type="text"', 'type="text" maxlength="160" placeholder="เลือกหรือพิมพ์ชื่อ" list="' + key + '-list"') +
+    '<datalist id="' + key + '-list">' + choices.map(p =>
+      '<option value="' + esc(p.name) + '">' + esc(p.code) + '</option>').join('') + '</datalist>'
+}
+function linkPartners(body) {
+  for (const [type, key, ref] of [['Carrier', 'carrierName', 'carrier'], ['Supplier', 'sourceName', 'partner']]) {
+    if (!body[key]) continue
+    const matches = data.partners.filter(p => p.type === type && p.active && p.name === body[key].trim())
+    if (matches.length === 1) body[ref] = matches[0]._id
+  }
 }
 function stock(type, id) {
   const row = get('inventory', id)
@@ -812,13 +833,13 @@ function stock(type, id) {
       field('driver') +
       field('phone')
   if (type === 'receive') {
-    html = '<div class="col-12">รับของจากคลังในระบบ? <a href="#orders/awaiting" data-action="awaiting">เปิดใบโอนรอรับ</a></div>' +
-      field('sourceName', '', null, true).replace('type="text"', 'type="text" maxlength="160" placeholder="ชื่อผู้ฝาก ร้านค้า หรือคลังภายนอก"') + html
+    html = '<div class="col-12">รับของจากคลังในระบบ? <a href="#inventory/awaiting" data-action="awaiting">เปิดใบโอนรอรับ</a></div>' +
+      partnerField('Supplier', '', true) + html
   }
   if (type === 'issue') html += field('recipient', '', null, true)
   if (['transfer', 'receive', 'issue'].includes(type))
     html +=
-      carrierField() +
+      partnerField('Carrier') +
       field('tracking') +
       field('reference')
   if (type === 'adjust')
@@ -853,10 +874,11 @@ function stock(type, id) {
         return entry
       })
       body.draft = body.draft === 'on'
+      linkPartners(body)
       await api('inventory/' + type, 'POST', body, key)
     },
     ['adjust', 'count', 'transfer'].includes(type)
-      ? 'สร้างเอกสาร'
+      ? 'สร้างรายการ'
       : 'ยืนยันรายการ',
   )
   const pick = (key, warehouse, value) => {
@@ -908,7 +930,7 @@ function updateBalance(type) {
 }
 function orderTable(rows) {
   return table(
-    'เลขเอกสาร|ประเภท|ต้นทาง / ผู้ฝาก|ปลายทาง / ผู้รับ|สถานะ|รายการ|ขนส่ง|เลขพัสดุ|ผู้สร้าง|ผู้ส่ง|ผู้รับ|วันที่',
+    'เลขรายการ|ประเภท|ต้นทาง / ผู้ฝาก|ปลายทาง / ผู้รับ|สถานะ|รายการ|ขนส่ง|เลขพัสดุ|ผู้สร้าง|ผู้ส่ง|ผู้รับ|วันที่',
     rows.map((o) => {
       const people = (action) =>
         esc(
@@ -933,37 +955,18 @@ function orderTable(rows) {
     }),
   )
 }
-function orders() {
-  const rows = data.orders.filter(
-    (o) =>
-      inside(o) &&
-      inDate(o) &&
-      matches(o.number, o.tracking, carrierName(o), ...endpoints(o)) &&
-      (!filters.status || filters.status === o.status) &&
-      (tab === 'all' ||
-        tab === o.type ||
-        tab === o.status ||
-        (tab === 'awaiting' && awaitingReceipt(o))),
+function stockTasks() {
+  const rows = data.orders.filter(o =>
+    (tab === 'awaiting' ? awaitingReceipt(o) :
+      inside(o) && ['DRAFT', 'PENDING', 'APPROVED', 'IN_TRANSIT', 'PARTIALLY_RECEIVED'].includes(o.status)) &&
+    matches(o.number, o.tracking, carrierName(o), ...endpoints(o)))
+  $('#view').innerHTML = toolbar(search()) + table(
+    'รายการ|ประเภท|ต้นทาง|ปลายทาง|ขนส่ง|เลขพัสดุ|สถานะ',
+    rows.map(o => [
+      button('order:' + o._id, o.number), labels[o.type], ...endpoints(o).map(esc),
+      esc(carrierName(o) || labels[o.method] || '—'), esc(o.tracking || '—'), tag(o.status),
+    ]),
   )
-  $('#view').innerHTML =
-    toolbar(
-      search() +
-        filterSelect(
-          'status',
-          choices([
-            'DRAFT',
-            'PENDING',
-            'APPROVED',
-            'IN_TRANSIT',
-            'PARTIALLY_RECEIVED',
-            'RECEIVED',
-            'COMPLETED',
-            'CANCELLED',
-          ]),
-          'ทุกสถานะ',
-        ) +
-        dates(),
-    ) + orderTable(rows)
 }
 function order(id) {
   const o = get('orders', id)
@@ -1034,7 +1037,7 @@ function order(id) {
                 : []),
             ]),
           )) +
-      '<h3 class="my-3">ประวัติเอกสาร</h3>' +
+      '<h3 class="my-3">ประวัติรายการ</h3>' +
       table(
         'ขั้นตอน|เวลา|ผู้ดำเนินการ|รหัสนักศึกษา|หมายเหตุ',
         o.timeline.map((t) => [
@@ -1078,7 +1081,7 @@ function transition(id, action) {
       .join('')
   if (action === 'dispatch' && o.method === 'external')
     html =
-      carrierField(carrierName(o), true) +
+      partnerField('Carrier', carrierName(o), true) +
       field('tracking', o.tracking, null, true)
   if (action === 'dispatch' && o.method === 'company')
     html =
@@ -1100,6 +1103,7 @@ function transition(id, action) {
     async (body, key) => {
       if (action === 'receive')
         body.quantities = o.lines.map((l, i) => Number(body['qty' + i]))
+      linkPartners(body)
       await api('orders/' + id + '/' + action, 'POST', body, key)
     },
     'ยืนยัน' + labels[action],
@@ -1224,9 +1228,49 @@ function csv() {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
+function warehouseShare(rows) {
+  const totals = new Map(data.warehouses.filter(w => w.active).map(w => [w._id, 0]))
+  for (const row of rows) {
+    if (totals.has(row.warehouse))
+      totals.set(row.warehouse, totals.get(row.warehouse) + row.onHand * row.p.cost)
+  }
+  const sorted = [...totals].sort((a,b) => b[1] - a[1])
+  const total = sorted.reduce((sum, [, value]) => sum + value, 0)
+  const colors = ['#533afd', '#18a696', '#ffae52', '#4384d8', '#df5b88', '#7457a3']
+  const slices = sorted.map(([id, value], i) => ({
+    id, value, name: text('warehouses', id),
+    color: colors[i] || 'hsl(' + (i * 137.508 % 360) + ',60%,50%)',
+    percent: money(total ? value * 100 / total : 0) + '%',
+  }))
+  const container = $('#warehouseShare')
+  if (!total) {
+    container.innerHTML = '<p class="muted py-4">ยังไม่มีมูลค่าสต็อกในคลังที่เข้าถึงได้</p>'
+    return
+  }
+  container.innerHTML = '<div class="pie-wrap"><canvas id="shareChart" role="img" aria-label="สัดส่วนมูลค่าสินค้ารายคลัง"></canvas></div>' +
+    '<ul class="share-key">' + slices.map(w =>
+      '<li' + (scope === w.id ? ' class="is-current"' : '') + '><i style="background:' + w.color + '"></i>' +
+      '<span>' + esc(w.name) + '<small>฿' + money(w.value) + '</small></span><b>' + w.percent + '</b></li>'
+    ).join('') + '</ul>'
+  charts.push(new Chart($('#shareChart'), {
+    type: 'pie',
+    data: {
+      labels: slices.map(w => w.name),
+      datasets: [{ data: slices.map(w => w.value), backgroundColor: slices.map(w => w.color), borderWidth: 2 }],
+    },
+    options: {
+      maintainAspectRatio: false, animation: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ' ฿' + money(ctx.raw) + ' · ' + slices[ctx.dataIndex].percent } },
+      },
+    },
+  }))
+}
 function dashboard() {
   const selected = get('warehouses', scope)
-  const rows = stockRows().filter(inside)
+  const allRows = stockRows()
+  const rows = allRows.filter(inside)
   const unique = [...new Map(rows.map((r) => [r.product + r.warehouse, r])).values()]
   const attention = unique.filter((r) => r.state !== 'ปกติ')
     .sort((a, b) => Number(b.state === 'หมด') - Number(a.state === 'หมด'))
@@ -1280,13 +1324,16 @@ function dashboard() {
     '<select class="form-select form-select-sm" data-filter="period" aria-label="ช่วงเวลาของกราฟ">' +
     options([[7, '7 วันล่าสุด'], [30, '30 วันล่าสุด'], [90, '90 วันล่าสุด']], period) + '</select></div>' +
     '<small>จำนวนรายการต่อวัน รวมการโอนย้าย</small><div class="chart"><canvas id="flow"></canvas></div></section>' +
-    '<aside><div class="desk-title"><h2>รอยืนยันรับ (' + waiting.length + ')</h2><a href="#orders/awaiting">ดูทั้งหมด</a></div>' +
+    '<section class="share-section"><h2>สัดส่วนมูลค่าสต็อก</h2><small>ทุกคลังที่เข้าถึงได้ · ราคาทุนปัจจุบัน</small>' +
+    '<div id="warehouseShare"></div></section></div>' +
+    '<div class="desk-layout desk-lists"><section><div class="desk-title"><h2>รอยืนยันรับ (' + waiting.length + ')</h2><a href="#inventory/awaiting">ดูทั้งหมด</a></div>' +
     (work || '<p class="muted py-3">ไม่มีใบโอนรอรับ</p>') +
-    '<div class="desk-title mt-4"><h2>ต้องเติมสต็อก</h2><a href="#reports/low">ดูทั้งหมด</a></div>' +
+    '</section><section><div class="desk-title"><h2>ต้องเติมสต็อก</h2><a href="#reports/low">ดูทั้งหมด</a></div>' +
     (alerts ? '<ul>' + alerts + '</ul>' : '<p class="muted py-3">ไม่มีสินค้าใกล้หมดหรือหมด</p>') +
-    '</aside></div><section class="recent"><div class="desk-title"><h2>ความเคลื่อนไหวล่าสุด</h2>' +
+    '</section></div><section class="recent"><div class="desk-title"><h2>ความเคลื่อนไหวล่าสุด</h2>' +
     '<a href="#reports/transactions">ดูประวัติทั้งหมด</a></div>' +
-    table('เอกสาร|สินค้า|ประเภท|ต้นทาง → ปลายทาง|เปลี่ยนแปลง|ผู้ดำเนินการ|วันเวลา', recent) + '</section>'
+    table('เลขอ้างอิง|สินค้า|ประเภท|ต้นทาง → ปลายทาง|เปลี่ยนแปลง|ผู้ดำเนินการ|วันเวลา', recent) + '</section>'
+  warehouseShare(allRows)
   if (![...series.values()].some(([incoming, outgoing]) => incoming || outgoing)) {
     $('#flow').parentElement.innerHTML = '<p class="muted text-center py-5">ไม่มีรายการรับเข้าหรือเบิกออกในช่วงนี้</p>'
     return
@@ -1353,7 +1400,7 @@ function settings() {
       'สิทธิ์การใช้งาน',
       table('บทบาท|ขอบเขต', [
         ['Admin', 'ทุกคลังและบัญชีผู้ใช้'],
-        ['Manager', 'ดูแลคลังที่ได้รับมอบหมาย จัดการสินค้าและอนุมัติ'],
+        ['Manager', 'ดูแลคลังที่ได้รับมอบหมาย จัดการสินค้า พาร์ทเนอร์ และอนุมัติ'],
         ['Staff', 'รับเข้า เบิกออก โอนย้าย ยืนยันรับ และตรวจนับในคลังที่ดูแล'],
       ]),
     ),

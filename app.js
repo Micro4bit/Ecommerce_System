@@ -101,6 +101,7 @@ async function read(table, user, warehouse, id) {
   }
   const scope = warehouse ? [warehouse] : admin ? null : user.warehouses
   const query = {}
+  if (table === 'partners') query.type = { $in: ['Supplier', 'Carrier'] }
   if (table === 'users') permit(admin)
   if (scope) {
     if (table === 'warehouses') query._id = { $in: scope }
@@ -135,11 +136,14 @@ api.get(['/dashboard', '/reports'], async (req, res) => {
     if (table === 'users' && req.user.role !== 'Admin') continue
     result[table] = await read(table, req.user, req.query.warehouse)
   }
-  // Only resolve names referenced by visible historical documents.
-  const legacyIds = result.orders.flatMap((o) => [o.partner, o.carrier]).filter(Boolean)
-  result.partners = legacyIds.length
-    ? await db.partners.find({ _id: { $in: legacyIds } }, 'name').lean()
-    : []
+  // Keep names on historical outbound records without listing old customers.
+  const legacyIds = result.orders.filter(o => o.type === 'issue' && o.partner && !o.recipient).map(o => o.partner)
+  if (legacyIds.length) {
+    const customers = await db.partners.find({ _id: { $in: legacyIds } }, 'name').lean()
+    const legacy = new Map(customers.map(p => [String(p._id), p.name]))
+    for (const o of result.orders)
+      if (o.type === 'issue' && !o.recipient) o.recipient = legacy.get(String(o.partner))
+  }
   result.destinations = await db.warehouses.find({ active: true }, 'code name')
   result.bins = await db.locations.find({ active: true }, 'code warehouse')
   result.managers = await db.users.find(

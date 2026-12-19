@@ -6,6 +6,7 @@ const catalog = [
   'products',
   'categories',
   'units',
+  'partners',
   'users',
 ]
 const pending = {
@@ -19,6 +20,7 @@ async function removeOrArchive(table, row, remove) {
     products: { 'lines.product': id },
     locations: { $or: [{ location: id }, { target: id }] },
     warehouses: { $or: [{ warehouse: id }, { destination: id }] },
+    partners: { $or: [{ partner: id }, { carrier: id }] },
     users: { 'timeline.user': id },
   }
   const refs = {
@@ -82,6 +84,7 @@ async function change(table, id, body, user, remove) {
   const model = db[table]
   const row = id ? await find(table, id) : new model()
   const previous = row.toObject()
+  if (table === 'partners' && id) check(['Carrier', 'Supplier'].includes(row.type))
   if (table === 'locations' && id) permit(can(user, row.warehouse))
   if (!remove) {
     for (const field of Object.keys(model.schema.paths)) {
@@ -153,6 +156,11 @@ async function change(table, id, body, user, remove) {
           'มีประวัติในหน่วยเดิมแล้ว',
           409,
         )
+    }
+    if (table === 'partners') {
+      check(['Carrier', 'Supplier'].includes(row.type), 'ประเภทพาร์ทเนอร์ไม่ถูกต้อง')
+      check(!id || previous.type === row.type, 'เปลี่ยนประเภทพาร์ทเนอร์ไม่ได้')
+      check(row.name.length <= 160, 'ชื่อยาวเกิน 160 ตัวอักษร')
     }
   }
   if (

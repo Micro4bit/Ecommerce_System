@@ -464,15 +464,37 @@ dl {
 }
 .desk-layout {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(365px, 1fr);
   gap: 4%;
   padding: 28px 0;
 }
 .desk-layout .chart { height: 250px; }
-.desk-layout aside {
+.desk-layout > section + section {
   border-left: 1px solid var(--line);
-  padding-left: 8%;
+  padding-left: 7%;
   overflow-wrap: anywhere;
+}
+.desk-lists { border-top: 1px solid var(--line); }
+.desk-layout > section { min-width: 0; overflow-wrap: anywhere; }
+.share-section h2 { line-height: 40px; }
+#warehouseShare {
+  display: flex;
+  align-items: center;
+  gap: 6%;
+  min-height: 250px;
+  margin-top: 15px;
+  container-type: inline-size;
+}
+.pie-wrap { position: relative; width: 44%; max-width: 240px; aspect-ratio: 1; }
+.share-key { flex: 1; min-width: 0; max-height: 260px; overflow-y: auto; scrollbar-width: thin; }
+.share-key li + li { border-top: 1px solid var(--line); }
+.share-key i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.share-key span { flex: 1; }
+.share-key b { font-variant-numeric: tabular-nums; }
+.share-key .is-current { color: var(--accent); font-weight: 600; }
+@container (max-width: 375px) {
+  .pie-wrap { width: 38%; }
+  .share-key li { gap: 5px; }
 }
 .desk-layout ul { padding: 0; margin: 6px 0 0; }
 .desk-layout li, .receipt {
@@ -513,7 +535,7 @@ dl {
 }
 @media (max-width: 1099px) {
   .desk-layout { grid-template-columns: minmax(0,1fr); gap: 24px; }
-  .desk-layout aside { border-left: 0; border-top: 1px solid var(--line); padding: 22px 0 0; }
+  .desk-layout > section + section { border-left: 0; border-top: 1px solid var(--line); padding: 22px 0 0; }
 }
 @media (max-width: 690px) {
   .summary-line { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -523,4 +545,14 @@ dl {
   .desk-layout .chart { height: 200px; }
   .desk-actions .btn { flex: 1; padding-inline: 6px; }
   .recent .table-responsive { scrollbar-width: thin; }
+}
+
+@media (max-width: 1099px) {
+  #warehouseShare { max-width: 580px; margin-inline: auto; min-height: 0; }
+  .desk-layout > section + section { border-top: 1px solid var(--line); }
+}
+@media (max-width: 420px) {
+  #warehouseShare { flex-direction: column; }
+  .pie-wrap { width: 175px; }
+  .share-key { width: 100%; flex: auto; }
 }
