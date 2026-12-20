@@ -42,11 +42,19 @@ function sessionCall(req, method) {
 api.use((req, res, next) => {
   res.set('Cache-Control', 'no-store')
   if (req.method !== 'GET') {
-    permit(
-      req.get('X-Warehouse') === '1' &&
-        (!req.get('origin') ||
-          req.get('origin') === 'http://127.0.0.1:' + port),
-    )
+    const origin = req.get('origin')
+    let sameOrigin = !origin
+    if (origin) {
+      try {
+        const parsedOrigin = new URL(origin)
+        sameOrigin =
+          ['http:', 'https:'].includes(parsedOrigin.protocol) &&
+          parsedOrigin.host === req.get('host')
+      } catch {
+        sameOrigin = false
+      }
+    }
+    permit(req.get('X-Warehouse') === '1' && sameOrigin)
     check(req.body && typeof req.body === 'object')
   }
   next()
@@ -242,7 +250,7 @@ async function start() {
     console.error(error.name, error.code)
     res.status(500).json({ message: 'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง' })
   })
-  app.listen(port, '127.0.0.1', () => console.log('http://127.0.0.1:' + port))
+  app.listen(port, '0.0.0.0', () => console.log('http://localhost:' + port))
 }
 start().catch((error) => {
   console.error(error.message)
