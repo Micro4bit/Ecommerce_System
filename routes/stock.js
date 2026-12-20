@@ -1,12 +1,24 @@
 const db = require('../models')
-const { check, permit, can, actor, log, find, phoneNumber } = require('./common')
+const {
+  check,
+  permit,
+  can,
+  actor,
+  log,
+  find,
+  phoneNumber,
+  write,
+} = require('./common')
 const conflict = (ok, message = 'สถานะรายการเปลี่ยนแล้ว กรุณาโหลดใหม่') =>
   check(ok, message, 409)
 const validQty = (n, min = 1) =>
   check(Number.isSafeInteger(n) && n >= min, 'จำนวนสินค้าไม่ถูกต้อง')
 function entryName(value) {
   if (value == null) return ''
-  check(typeof value === 'string' && value.trim().length <= 160, 'ชื่อยาวเกิน 160 ตัวอักษร')
+  check(
+    typeof value === 'string' && value.trim().length <= 160,
+    'ชื่อยาวเกิน 160 ตัวอักษร',
+  )
   return value.trim()
 }
 async function partnerEntry(id, name, type) {
@@ -108,13 +120,13 @@ async function create(type, b, user, number, key) {
     order.carrierName = carrier.name
   }
   if (type === 'issue')
-    check(
-      order.recipient?.trim() && order.reason?.trim(),
-      'กรุณาระบุผู้รับและเหตุผล',
-    )
+    check(order.recipient?.trim() && order.reason?.trim(), 'กรุณาระบุผู้รับและเหตุผล')
   if (type === 'transfer') {
     const destination = await activeWarehouse(b.destination)
-    check(!order.warehouse.equals(destination._id), 'กรุณาเลือกคลังปลายทางต่างจากคลังต้นทาง')
+    check(
+      !order.warehouse.equals(destination._id),
+      'กรุณาเลือกคลังปลายทางต่างจากคลังต้นทาง',
+    )
     order.destination = destination._id
     order.method = b.method
     check(
@@ -209,7 +221,10 @@ async function transition(id, action, b, user, key) {
         const qty = line.qty
         let changes
         if (o.type === 'count') {
-          conflict(!o.location, 'รายการตรวจนับเดิมอ้างอิงตำแหน่ง กรุณายกเลิกแล้วตรวจนับใหม่ทั้งคลัง')
+          conflict(
+            !o.location,
+            'รายการตรวจนับเดิมอ้างอิงตำแหน่ง กรุณายกเลิกแล้วตรวจนับใหม่ทั้งคลัง',
+          )
           const row = await db.inventory.findOne({
             warehouse: o.warehouse,
             product: line.product,
@@ -248,7 +263,10 @@ async function transition(id, action, b, user, key) {
         o.carrier = carrier.id
       }
       o.tracking = b.tracking || o.tracking
-      check((o.carrierName || o.carrier) && o.tracking?.trim(), 'ระบุบริษัทและเลขพัสดุ')
+      check(
+        (o.carrierName || o.carrier) && o.tracking?.trim(),
+        'ระบุบริษัทและเลขพัสดุ',
+      )
     }
     if (o.method === 'company') {
       o.driver = b.driver || o.driver
@@ -310,7 +328,48 @@ async function consolidateInventory() {
     current.location = undefined
     await current.save()
     if (legacy.length)
-      await db.inventory.deleteMany({ _id: { $in: legacy.map((row) => row._id) } })
+      await db.inventory.deleteMany({
+        _id: { $in: legacy.map((row) => row._id) },
+      })
   }
 }
-module.exports = { create, transition, consolidateInventory }
+function registerStock(api) {
+  api.put('/minimums', async (req, res) => {
+    const { warehouse, product, minimum } = req.body
+    permit(req.user.role !== 'Staff' && can(req.user, warehouse))
+    check(Number.isSafeInteger(minimum) && minimum >= 0)
+    res.json(
+      await write(async () => {
+        const current = await db.users.findOne({
+          _id: req.user._id,
+          active: true,
+        })
+        permit(current && current.role !== 'Staff' && can(current, warehouse))
+        await find('products', product)
+        await find('warehouses', warehouse)
+        const row = await db.minimums.findOneAndUpdate(
+          { product, warehouse },
+          { $set: { minimum } },
+          { upsert: true, returnDocument: 'after' },
+        )
+        await log(req.user, 'update', 'minimums', row, minimum)
+        return row
+      }),
+    )
+  })
+  api.post(['/inventory/:action', '/orders/:id/:action'], async (req, res) => {
+    const key = req.get('Idempotency-Key')
+    check(key && key.length <= 100, 'ต้องมีรหัสคำขอ')
+    const { id, action } = req.params
+    const result = await write(async (number) => {
+      const user = await db.users.findOne({ _id: req.user._id, active: true })
+      permit(user)
+      return id
+        ? transition(id, action, req.body, user, key)
+        : create(action, req.body, user, number, key)
+    })
+    res.status(id ? 200 : 201).json(result)
+  })
+}
+
+module.exports = { registerStock, consolidateInventory }
