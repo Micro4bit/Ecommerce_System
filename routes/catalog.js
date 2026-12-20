@@ -1,5 +1,13 @@
 const db = require('../models')
-const { find, permit, check, can, log, phoneNumber } = require('./common')
+const {
+  find,
+  permit,
+  check,
+  can,
+  log,
+  phoneNumber,
+  write,
+} = require('./common')
 const catalog = [
   'warehouses',
   'products',
@@ -30,26 +38,26 @@ async function removeOrArchive(table, row, remove) {
   if (productField)
     check(
       !(await db.products.exists({ [productField]: id })),
-      'มีสินค้าอ้างอิงอยู่',
+      'เธกเธตเธชเธดเธเธเนเธฒเธญเนเธฒเธเธญเธดเธเธญเธขเธนเน',
       409,
     )
   const filter = filters[table]
   if (filter)
     check(
       !(await db.orders.exists({ ...filter, ...pending })),
-      'มีเอกสารค้างอยู่',
+      'เธกเธตเน€เธญเธเธชเธฒเธฃเธเนเธฒเธเธญเธขเธนเน',
       409,
     )
   if (['warehouses', 'products'].includes(table))
     check(
       !(await db.inventory.exists({ ...refs[table], onHand: { $gt: 0 } })),
-      'ยังมีสินค้าอยู่',
+      'เธขเธฑเธเธกเธตเธชเธดเธเธเนเธฒเธญเธขเธนเน',
       409,
     )
   if (table === 'users')
     check(
       !(await db.warehouses.exists({ manager: id })),
-      'เปลี่ยนผู้ดูแลคลังก่อน',
+      'เน€เธเธฅเธตเนเธขเธเธเธนเนเธ”เธนเนเธฅเธเธฅเธฑเธเธเนเธญเธ',
       409,
     )
   if (!remove) return
@@ -81,7 +89,8 @@ async function change(table, id, body, user, remove) {
   const model = db[table]
   const row = id ? await find(table, id) : new model()
   const previous = row.toObject()
-  if (table === 'partners' && id) check(['Carrier', 'Supplier'].includes(row.type))
+  if (table === 'partners' && id)
+    check(['Carrier', 'Supplier'].includes(row.type))
   if (!remove) {
     for (const field of Object.keys(model.schema.paths)) {
       if (
@@ -98,8 +107,10 @@ async function change(table, id, body, user, remove) {
       )
       row.set(
         field,
-        field === 'phone' ? phoneNumber(body[field]) :
-          body[field] === '' && model.schema.paths[field].instance === 'ObjectId'
+        field === 'phone'
+          ? phoneNumber(body[field])
+          : body[field] === '' &&
+              model.schema.paths[field].instance === 'ObjectId'
             ? null
             : body[field],
       )
@@ -111,7 +122,7 @@ async function change(table, id, body, user, remove) {
         const assigned = await db.warehouses.find({ manager: id })
         check(
           assigned.every((w) => row.role === 'Manager' && can(row, w._id)),
-          'เปลี่ยนผู้ดูแลคลังก่อน',
+          'เน€เธเธฅเธตเนเธขเธเธเธนเนเธ”เธนเนเธฅเธเธฅเธฑเธเธเนเธญเธ',
           409,
         )
       }
@@ -123,7 +134,7 @@ async function change(table, id, body, user, remove) {
         manager.active &&
           ['Admin', 'Manager'].includes(manager.role) &&
           can(manager, row._id),
-        'โปรดกำหนดสิทธิ์ให้ผู้ดูแลคลังก่อน',
+        'เนเธเธฃเธ”เธเธณเธซเธเธ”เธชเธดเธ—เธเธดเนเนเธซเนเธเธนเนเธ”เธนเนเธฅเธเธฅเธฑเธเธเนเธญเธ',
       )
     }
     if (table === 'products') {
@@ -139,19 +150,19 @@ async function change(table, id, body, user, remove) {
       check(
         !row.image ||
           /^\/images\/[\w.-]+\.(jpg|png|jpeg|webp)$/i.test(row.image),
-        'ใช้รูปใน /images/ เท่านั้น',
+        'เนเธเนเธฃเธนเธเนเธ /images/ เน€เธ—เนเธฒเธเธฑเนเธ',
       )
       if (id && String(previous.unit) !== String(row.unit))
         check(
           !(await db.transactions.exists({ product: id })),
-          'มีประวัติในหน่วยเดิมแล้ว',
+          'เธกเธตเธเธฃเธฐเธงเธฑเธ•เธดเนเธเธซเธเนเธงเธขเน€เธ”เธดเธกเนเธฅเนเธง',
           409,
         )
     }
     if (table === 'partners') {
-      check(['Carrier', 'Supplier'].includes(row.type), 'ประเภทพาร์ทเนอร์ไม่ถูกต้อง')
-      check(!id || previous.type === row.type, 'เปลี่ยนประเภทพาร์ทเนอร์ไม่ได้')
-      check(row.name.length <= 160, 'ชื่อยาวเกิน 160 ตัวอักษร')
+      check(['Carrier', 'Supplier'].includes(row.type), 'เธเธฃเธฐเน€เธ เธ—เธเธฒเธฃเนเธ—เน€เธเธญเธฃเนเนเธกเนเธ–เธนเธเธ•เนเธญเธ')
+      check(!id || previous.type === row.type, 'เน€เธเธฅเธตเนเธขเธเธเธฃเธฐเน€เธ เธ—เธเธฒเธฃเนเธ—เน€เธเธญเธฃเนเนเธกเนเนเธ”เน')
+      check(row.name.length <= 160, 'เธเธทเนเธญเธขเธฒเธงเน€เธเธดเธ 160 เธ•เธฑเธงเธญเธฑเธเธฉเธฃ')
     }
   }
   if (
@@ -162,7 +173,7 @@ async function change(table, id, body, user, remove) {
   )
     check(
       (await model.countDocuments({ role: 'Admin', active: true })) > 1,
-      'ต้องมีผู้ดูแลระบบอย่างน้อยหนึ่งคน',
+      'เธ•เนเธญเธเธกเธตเธเธนเนเธ”เธนเนเธฅเธฃเธฐเธเธเธญเธขเนเธฒเธเธเนเธญเธขเธซเธเธถเนเธเธเธ',
       409,
     )
   if (table === 'warehouses' && user.role !== 'Admin')
@@ -179,4 +190,34 @@ async function change(table, id, body, user, remove) {
   )
   return row
 }
-module.exports = { catalog, change }
+function registerCatalog(api, read) {
+  for (const table of catalog) {
+    api.get(['/' + table, '/' + table + '/:id'], async (req, res) =>
+      res.json(await read(table, req.user, req.query.warehouse, req.params.id)),
+    )
+    for (const method of ['post', 'put', 'delete']) {
+      api[method](
+        '/' + table + (method === 'post' ? '' : '/:id'),
+        async (req, res) => {
+          const result = await write(async () => {
+            const current = await db.users.findOne({
+              _id: req.user._id,
+              active: true,
+            })
+            permit(current)
+            return change(
+              table,
+              req.params.id,
+              req.body,
+              current,
+              method === 'delete',
+            )
+          })
+          res.status(method === 'post' ? 201 : 200).json(result)
+        },
+      )
+    }
+  }
+}
+
+module.exports = { catalog, registerCatalog }
