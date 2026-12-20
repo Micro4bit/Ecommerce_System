@@ -1,0 +1,38 @@
+name: Warehouse GitHub Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: warehouse-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/configure-pages@v5
+      - run: npm ci
+      - run: |
+          case "$WAREHOUSE_API_ORIGIN" in
+            https://*) ;;
+            *) echo 'Set WAREHOUSE_API_ORIGIN to the HTTPS backend origin'; exit 1 ;;
+          esac
+          npm run build:pages
+        env:
+          WAREHOUSE_API_ORIGIN: ${{ vars.WAREHOUSE_API_ORIGIN }}
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: .local/pages
+      - uses: actions/deploy-pages@v4

@@ -19,7 +19,7 @@ const {
 } = require('./config/environment')
 const app = express()
 const api = express.Router()
-const allowedOrigins = new Set([frontendOrigin].filter(Boolean))
+const allowedOrigins = new Set([frontendOrigin, process.env.RENDER_EXTERNAL_URL].filter(Boolean))
 if (!production) {
   allowedOrigins.add('http://127.0.0.1:' + port)
   allowedOrigins.add('http://localhost:' + port)
@@ -39,7 +39,7 @@ app.use('/api', (req, res, next) => {
     res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
     res.set(
       'Access-Control-Allow-Headers',
-      'X-Warehouse, Idempotency-Key, Content-Type',
+      'X-Warehouse, Idempotency-Key, Content-Type, Authorization',
     )
     return res.sendStatus(204)
   }
@@ -56,8 +56,9 @@ app.get('/api/health', async (req, res) => {
       .json({ status: 'unavailable', database: 'unavailable' })
   }
 })
-// Student-ID-only login is restricted to the local server.
-if (production)
+// Online student-ID access is reserved for the explicitly enabled classroom demo.
+const onlineDemo = production && process.env.WAREHOUSE_ONLINE_DEMO === '1'
+if (production && !onlineDemo)
   app.use('/api', (req, res) =>
     res.status(503).json({ message: 'ยังไม่ได้เปิดใช้งานบัญชีสำหรับระบบออนไลน์' }),
   )
@@ -102,6 +103,7 @@ async function start() {
       'SESSION_SECRET of at least 32 characters is required in production',
     )
   await connect()
+  if (onlineDemo) await require('./scripts/seed').seed()
   if (!production && (await db.inventory.exists({ location: { $ne: null } })))
     await write(consolidateInventory)
   app.use(

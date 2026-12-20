@@ -38,26 +38,26 @@ async function removeOrArchive(table, row, remove) {
   if (productField)
     check(
       !(await db.products.exists({ [productField]: id })),
-      'เธกเธตเธชเธดเธเธเนเธฒเธญเนเธฒเธเธญเธดเธเธญเธขเธนเน',
+      'มีสินค้าอ้างอิงอยู่',
       409,
     )
   const filter = filters[table]
   if (filter)
     check(
       !(await db.orders.exists({ ...filter, ...pending })),
-      'เธกเธตเน€เธญเธเธชเธฒเธฃเธเนเธฒเธเธญเธขเธนเน',
+      'มีเอกสารค้างอยู่',
       409,
     )
   if (['warehouses', 'products'].includes(table))
     check(
       !(await db.inventory.exists({ ...refs[table], onHand: { $gt: 0 } })),
-      'เธขเธฑเธเธกเธตเธชเธดเธเธเนเธฒเธญเธขเธนเน',
+      'ยังมีสินค้าอยู่',
       409,
     )
   if (table === 'users')
     check(
       !(await db.warehouses.exists({ manager: id })),
-      'เน€เธเธฅเธตเนเธขเธเธเธนเนเธ”เธนเนเธฅเธเธฅเธฑเธเธเนเธญเธ',
+      'เปลี่ยนผู้ดูแลคลังก่อน',
       409,
     )
   if (!remove) return
@@ -122,7 +122,7 @@ async function change(table, id, body, user, remove) {
         const assigned = await db.warehouses.find({ manager: id })
         check(
           assigned.every((w) => row.role === 'Manager' && can(row, w._id)),
-          'เน€เธเธฅเธตเนเธขเธเธเธนเนเธ”เธนเนเธฅเธเธฅเธฑเธเธเนเธญเธ',
+          'เปลี่ยนผู้ดูแลคลังก่อน',
           409,
         )
       }
@@ -134,7 +134,7 @@ async function change(table, id, body, user, remove) {
         manager.active &&
           ['Admin', 'Manager'].includes(manager.role) &&
           can(manager, row._id),
-        'เนเธเธฃเธ”เธเธณเธซเธเธ”เธชเธดเธ—เธเธดเนเนเธซเนเธเธนเนเธ”เธนเนเธฅเธเธฅเธฑเธเธเนเธญเธ',
+        'โปรดกำหนดสิทธิ์ให้ผู้ดูแลคลังก่อน',
       )
     }
     if (table === 'products') {
@@ -150,19 +150,19 @@ async function change(table, id, body, user, remove) {
       check(
         !row.image ||
           /^\/images\/[\w.-]+\.(jpg|png|jpeg|webp)$/i.test(row.image),
-        'เนเธเนเธฃเธนเธเนเธ /images/ เน€เธ—เนเธฒเธเธฑเนเธ',
+        'ใช้รูปใน /images/ เท่านั้น',
       )
       if (id && String(previous.unit) !== String(row.unit))
         check(
           !(await db.transactions.exists({ product: id })),
-          'เธกเธตเธเธฃเธฐเธงเธฑเธ•เธดเนเธเธซเธเนเธงเธขเน€เธ”เธดเธกเนเธฅเนเธง',
+          'มีประวัติในหน่วยเดิมแล้ว',
           409,
         )
     }
     if (table === 'partners') {
-      check(['Carrier', 'Supplier'].includes(row.type), 'เธเธฃเธฐเน€เธ เธ—เธเธฒเธฃเนเธ—เน€เธเธญเธฃเนเนเธกเนเธ–เธนเธเธ•เนเธญเธ')
-      check(!id || previous.type === row.type, 'เน€เธเธฅเธตเนเธขเธเธเธฃเธฐเน€เธ เธ—เธเธฒเธฃเนเธ—เน€เธเธญเธฃเนเนเธกเนเนเธ”เน')
-      check(row.name.length <= 160, 'เธเธทเนเธญเธขเธฒเธงเน€เธเธดเธ 160 เธ•เธฑเธงเธญเธฑเธเธฉเธฃ')
+      check(['Carrier', 'Supplier'].includes(row.type), 'ประเภทพาร์ทเนอร์ไม่ถูกต้อง')
+      check(!id || previous.type === row.type, 'เปลี่ยนประเภทพาร์ทเนอร์ไม่ได้')
+      check(row.name.length <= 160, 'ชื่อยาวเกิน 160 ตัวอักษร')
     }
   }
   if (
@@ -173,7 +173,7 @@ async function change(table, id, body, user, remove) {
   )
     check(
       (await model.countDocuments({ role: 'Admin', active: true })) > 1,
-      'เธ•เนเธญเธเธกเธตเธเธนเนเธ”เธนเนเธฅเธฃเธฐเธเธเธญเธขเนเธฒเธเธเนเธญเธขเธซเธเธถเนเธเธเธ',
+      'ต้องมีผู้ดูแลระบบอย่างน้อยหนึ่งคน',
       409,
     )
   if (table === 'warehouses' && user.role !== 'Admin')

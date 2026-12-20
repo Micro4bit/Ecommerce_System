@@ -35,4 +35,7 @@ const index = path.join(output, 'index.html')
 fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace(
   'name="warehouse-api-origin" content=""',
   'name="warehouse-api-origin" content="' + origin.origin + '"',
+).replace('<meta charset="utf-8" />',
+  '<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="default-src \'self\'; connect-src \'self\' ' +
+  origin.origin + '; img-src \'self\' data:; font-src \'self\' data:; style-src \'self\' \'unsafe-inline\'; object-src \'none\'; base-uri \'none\'; form-action \'self\'" />',
 ))

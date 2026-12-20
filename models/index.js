@@ -20,6 +20,11 @@ const definitions = {
     warehouses: [id],
     active,
   },
+  apiSessions: {
+    _id: String,
+    user: { type: id, required: true },
+    expiresAt: { type: Date, required: true, expires: 0 },
+  },
   credentials: { user: { type: id, unique: true, required: true }, digest: required, version: required },
   warehouses: {
     code,

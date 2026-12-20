@@ -5,6 +5,16 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 function initialMembers() {
+  if (process.env.NODE_ENV === 'production' && process.env.WAREHOUSE_DEMO_MEMBERS) {
+    const members = JSON.parse(process.env.WAREHOUSE_DEMO_MEMBERS)
+    if (!Array.isArray(members) || !members.length || !members.every((member) =>
+      Array.isArray(member) && member.length === 5 &&
+      typeof member[0] === 'string' && typeof member[1] === 'string' &&
+      /^\d{10}$/.test(member[2]) && ['Admin', 'Manager', 'Staff'].includes(member[3]) &&
+      Number.isInteger(member[4]) && member[4] >= 0 && member[4] <= 2))
+      throw new Error('Invalid demo member configuration')
+    return members
+  }
   const file = path.join(__dirname, '../.local/members.json')
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'))
 
@@ -23,9 +33,13 @@ async function add(table, filter, data = {}) {
   )
 }
 async function seed() {
-  await connect()
   await write(async () => {
     if (await db.counters.exists({ _id: 'initial-data' })) return
+    if (process.env.NODE_ENV === 'production') {
+      for (const table of ['users', 'warehouses', 'products', 'inventory', 'transactions', 'orders'])
+        if (await db[table].exists({}))
+          throw new Error('Online demo initialization requires an empty database')
+    }
     const members = initialMembers()
     const warehouses = []
     for (const [i, name] of ['Bangkok', 'Chiang Mai', 'Phuket'].entries()) {
@@ -120,7 +134,8 @@ async function seed() {
   for (const table of ['users', 'warehouses', 'products', 'inventory'])
     console.log(table, await db[table].countDocuments())
 }
-seed()
+module.exports = { seed }
+if (require.main === module) connect().then(seed)
   .catch((error) => {
     console.error(error)
     process.exitCode = 1
