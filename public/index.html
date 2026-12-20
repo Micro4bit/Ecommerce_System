@@ -1,1 +1,128 @@
-
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Warehouse</title>
+    <meta name="warehouse-api-origin" content="" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./bootstrap/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="./icons/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="./css/style.css" />
+    <link rel="stylesheet" href="./css/dashboard.css" />
+    <link rel="stylesheet" href="./css/responsive.css" />
+    <script defer src="./bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script defer src="./chart/chart.umd.js"></script>
+    <script defer src="./js/scene.js"></script>
+    <script type="module" src="./js/app.js"></script>
+  </head>
+  <body>
+    <main id="login" hidden>
+      <section class="welcome">
+        <div class="brand"><i class="bi bi-box-seam-fill"></i> Warehouse</div>
+        <canvas
+          width="1200"
+          height="920"
+          id="scene"
+          aria-hidden="true"
+        ></canvas>
+        <div class="intro">
+          <h2>ทุกคลังในที่เดียว</h2>
+          <p>ตรวจสอบสต็อก โอนย้าย และติดตามสินค้าระหว่างคลัง</p>
+        </div>
+      </section>
+      <form id="signin">
+        <div class="brand d-lg-none mb-5">
+          <i class="bi bi-box-seam-fill"></i> Warehouse
+        </div>
+        <h1>เข้าสู่ระบบ</h1>
+        <p class="muted mb-4">ใช้รหัสนักศึกษาเพื่อเข้าใช้งานคลังสินค้า</p>
+        <label for="student" class="form-label">รหัสนักศึกษา</label>
+        <div class="input-group">
+          <span class="input-group-text bg-white"
+            ><i class="bi bi-person"></i
+          ></span>
+          <input
+            id="student"
+            class="form-control"
+            inputmode="numeric"
+            maxlength="10"
+            placeholder="รหัสนักศึกษา 10 หลัก"
+            autocomplete="username"
+            required
+          />
+        </div>
+        <div id="loginError" class="text-danger mt-2" role="alert"></div>
+        <button class="btn btn-primary w-100 mt-3">
+          เข้าสู่ระบบ <i class="bi bi-arrow-right ms-2"></i>
+        </button>
+      </form>
+    </main>
+    <div id="shell" hidden>
+      <aside class="offcanvas-lg offcanvas-start" id="sidebar" tabindex="-1">
+        <div class="brand">
+          <i class="bi bi-box-seam-fill"></i><span>Warehouse</span>
+          <button
+            class="btn-close d-lg-none ms-auto"
+            data-bs-dismiss="offcanvas"
+            data-bs-target="#sidebar"
+            aria-label="ปิด"
+          ></button>
+        </div>
+        <nav id="nav"></nav>
+        <button class="side-link mt-auto" id="logout" title="ออกจากระบบ">
+          <i class="bi bi-box-arrow-right"></i><span>ออกจากระบบ</span>
+        </button>
+      </aside>
+      <div class="workspace">
+        <header class="navbar gap-2">
+          <button
+            class="btn d-lg-none"
+            data-bs-toggle="offcanvas"
+            data-bs-target="#sidebar"
+            aria-label="เมนู"
+          >
+            <i class="bi bi-list"></i>
+          </button>
+          <button class="btn d-none d-lg-block" id="compact" aria-label="ย่อเมนู">
+            <i class="bi bi-layout-sidebar"></i>
+          </button>
+          <strong class="me-auto" id="title"></strong>
+          <select id="scope" class="form-select" aria-label="เลือกคลัง"></select>
+          <button class="btn" id="bell" title="รายการรอรับ">
+            <i class="bi bi-bell"></i>
+          </button>
+          <a id="account" href="#settings"></a>
+        </header>
+        <main id="content"></main>
+      </div>
+    </div>
+    <div
+      class="modal fade"
+      id="dialog"
+      tabindex="-1"
+      aria-labelledby="modalTitle"
+    >
+      <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <form class="modal-content" id="editor">
+          <div class="modal-header">
+            <h2 id="modalTitle"></h2>
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+              aria-label="ปิด"
+            ></button>
+          </div>
+          <div class="modal-body" id="fields"></div>
+          <div class="modal-footer">
+            <div class="text-danger me-auto" id="error" role="alert"></div>
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal">
+              ปิด</button
+            ><button id="save" class="btn btn-primary">บันทึก</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </body>
+</html>
