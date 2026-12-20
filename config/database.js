@@ -1,16 +1,16 @@
 const mongoose = require('mongoose')
-const path = require('node:path')
-const fs = require('node:fs')
-
-const envFile = path.join(__dirname, '../.env')
-if (fs.existsSync(envFile)) process.loadEnvFile(envFile)
+const { mongoUri, production, test } = require('./environment')
 
 module.exports = async function connect() {
-  const uri =
-    process.env.MONGODB_URI ||
-    'mongodb://127.0.0.1:27018/warehouse_system?replicaSet=warehouse'
+  if (production && !mongoUri) throw new Error('MONGODB_URI is required in production')
   const options = { serverSelectionTimeoutMS: 5000 }
-  if (process.env.WMS_TEST === '1') options.dbName = 'warehouse_test'
-  await mongoose.connect(uri, options)
-  await Promise.all(Object.values(mongoose.models).map((model) => model.init()))
+  if (test && !production) options.dbName = 'warehouse_test'
+  const uri = mongoUri || 'mongodb://127.0.0.1:27018/warehouse_system?replicaSet=warehouse'
+  try {
+    await mongoose.connect(uri, options)
+    await Promise.all(Object.values(mongoose.models).map((model) => model.init()))
+  } catch (error) {
+    if (production) throw new Error('MongoDB initialization failed')
+    throw error
+  }
 }
